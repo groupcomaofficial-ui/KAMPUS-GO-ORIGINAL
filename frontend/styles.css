@@ -1,0 +1,10 @@
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cpay-card {
+  background: #ffffff;
+  border-radius: 1.25rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}

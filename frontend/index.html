@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KampusGo — Frontend</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="bg-slate-100 min-h-screen flex justify-center">
+  <div id="app" class="w-full max-w-md bg-slate-50 min-h-screen shadow-xl flex flex-col justify-between">
+    <main id="view-root" class="flex-1 p-4 space-y-4"></main>
+    <nav class="bg-white border-t border-slate-200 grid grid-cols-5 py-2 text-center text-[11px] font-bold text-slate-600">
+      <button onclick="navigate('home')" class="text-emerald-600">Home</button>
+      <button onclick="navigate('aktivitas')">Aktivitas</button>
+      <button onclick="topUpCpay()" class="text-sky-600">Bayar</button>
+      <button onclick="navigate('mitra')">Mitra</button>
+      <button onclick="navigate('profil')">Profil</button>
+    </nav>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
