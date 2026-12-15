@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KampusGo Admin — Pusat Kontrol Realtime</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #F1F5F9; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulseSoft { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .animate-pulse-soft { animation: pulseSoft 1.5s infinite; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-900">
+  <!-- Executive Top Bar -->
+  <header class="bg-slate-950 text-white sticky top-0 z-30 shadow-lg border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow">
+          <i data-lucide="shield-check" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-extrabold tracking-tight">KampusGo Admin</h1>
+            <span id="live-pill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse-soft"></span>
+              <span id="live-time">Live</span>
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400">Pusat Kendali Transaksi, Saldo CPay, Mitra, Akun &amp; Teks Online</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div class="flex bg-slate-900 border border-slate-800 p-1 rounded-xl gap-1">
+          <button data-tab="orders" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Transaksi</button>
+          <button data-tab="wallets" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Saldo CPay</button>
+          <button data-tab="partners" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Mitra</button>
+          <button data-tab="users" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Biodata Akun</button>
+          <button data-tab="settings" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Teks Online</button>
+        </div>
+        <button data-action="manual-sync" title="Sinkronkan Sekarang" class="p-2 rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white transition shrink-0">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="admin-main" class="max-w-6xl mx-auto px-4 py-6 space-y-6"></main>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] z-40 flex items-center justify-center p-4">
+    <div id="modal-body" class="w-full max-w-md bg-white rounded-3xl p-5 shadow-2xl border border-slate-200"></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+    <span id="toast-msg">Berhasil!</span>
+  </div>
+
+  <script>
+    const API_BASE = '/api';
+    const DEMO_USER_ID = '11111111-1111-1111-1111-111111111111';
+
+    let _adminBc = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        _adminBc = new BroadcastChannel('kampusgo_admin_sync');
+      }
+    } catch (_) {}
+
+    const state = {
+      activeTab: 'orders',
+      filterStatus: 'Semua',
+      searchQuery: '',
+      syncOnline: true,
+      lastSync: new Date().toLocaleTimeString('id-ID'),
+
+      settings: {
+        promoText: 'Cerita 2026 kamu bareng KampusGo',
+        announcementText: 'Promo 50% Nebeng & Kantin UI Aktif Hari Ini!',
+        heroBadge: 'Super Star',
+        rideRatePerKm: 2500,
+        carRatePerKm: 4500
+      },
+
+      wallets: [
+        { userId: DEMO_USER_ID, name: 'Andi Wijaya', nim: '2306218940', balance: 150000, points: 1240 }
+      ],
+
+      users: [
+        {
+          id: DEMO_USER_ID,
+          name: 'Andi Wijaya',
+          nim: '2306218940',
+          univ: 'Universitas Indonesia',
+          faculty: 'Teknik Informatika',
+          angkatan: '2023',
+          phone: '0812-1111-2222',
+          email: 'andi.wijaya@ui.ac.id',
+          biodataLocked: true
+        }
+      ],
+
+      orders: [
+        { id: 'ORD-1042', dbId: 'ORD-1042', customer: 'Andi Wijaya', feature: 'nebeng_ride', route: 'Kost Melati → Gerbang Utama UI', total: 6000, status: 'in_progress', time: '2 mnt lalu' },
+        { id: 'ORD-1041', dbId: 'ORD-1041', customer: 'Siti Aulia', feature: 'food', route: 'Ayam Geprek Kampus • Kantin Teknik', total: 13000, status: 'completed', time: '18 mnt lalu' },
+        { id: 'ORD-1040', dbId: 'ORD-1040', customer: 'Budi Santoso', feature: 'jastip', route: 'Koperasi → Perpus Pusat', total: 4000, status: 'completed', time: '1 jam lalu' }
+      ],
+
+      partners: [
+        { id: 'MIT-201', name: 'Dina Larasati', nim: '2306198221', service: 'Food (Kantin)', detail: 'Dapur Kost Dina • Rice Bowl', plate: 'Kantin Teknik', status: 'pending' },
+        { id: 'MIT-202', name: 'Fajar Nugroho', nim: '2206091145', service: 'Nebeng Ride', detail: 'Honda Vario 160 • B 5120 UI', plate: 'B 5120 UI', status: 'pending' },
+        { id: 'MIT-199', name: 'Raka Pratama', nim: '2306110099', service: 'Nebeng Ride', detail: 'Honda Beat • B 4125 UI', plate: 'B 4125 UI', status: 'approved' }
+      ]
+    };
+
+    const rp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+    function nowStr() {
+      return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function openModal(html) {
+      document.getElementById('modal-body').innerHTML = html;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+    }
+
+    function isUiBusy() {
+      const modalOpen = !document.getElementById('modal-backdrop').classList.contains('hidden');
+      const tag = document.activeElement?.tagName;
+      return modalOpen || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    }
+
+    function loadLocalAdminMirror() {
+      try {
+        const sRaw = localStorage.getItem('kampusgo_settings');
+        if (sRaw) state.settings = { ...state.settings, ...JSON.parse(sRaw) };
+        const uRaw = localStorage.getItem('kampusgo_user');
+        if (uRaw) {
+          const u = JSON.parse(uRaw);
+          if (u && u.name) state.users[0] = { ...state.users[0], ...u };
+        }
+      } catch (_) {}
+    }
+
+    function broadcastUpdate(type, payload) {
+      try {
+        if (_adminBc) _adminBc.postMessage({ type, payload });
+      } catch (_) {}
+    }
+
+    let _lastSig = '';
+    async function syncBackendAdmin(force = false) {
+      try {
+        const [ordRes, patRes, walRes, setRes] = await Promise.all([
+          fetch(`${API_BASE}/orders`),
+          fetch(`${API_BASE}/partners`),
+          fetch(`${API_BASE}/admin/wallets`).catch(() => fetch(`${API_BASE}/wallet/${DEMO_USER_ID}`)),
+          fetch(`${API_BASE}/admin/settings`).catch(() => null)
+        ]);
+
+        state.syncOnline = true;
+        state.lastSync = nowStr();
+
+        if (ordRes.ok) {
+          const rows = await ordRes.json();
+          if (Array.isArray(rows)) {
+            state.orders = rows.map(r => ({
+              id: r.order_code || r.id,
+              dbId: r.id,
+              customer: r.customer_id ? r.customer_id.slice(0, 8) : 'Mahasiswa',
+              feature: r.feature_type || 'order',
+              route: `${r.pickup_location || '-'} → ${r.dropoff_location || '-'}`,
+              total: Number(r.total_price || 0),
+              status: r.status || 'in_progress',
+              time: new Date(r.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+            }));
+          }
+        }
+
+        if (patRes.ok) {
+          const pRows = await patRes.json();
+          if (Array.isArray(pRows) && pRows.length) {
+            state.partners = pRows.map(p => ({
+              id: p.id,
+              name: p.full_name || 'Mitra Mahasiswa',
+              nim: p.nim || '-',
+              service: p.service_type || '-',
+              detail: p.business_or_vehicle_name || '-',
+              plate: p.plate_or_location || '-',
+              status: p.verification_status || 'pending'
+            }));
+          }
+        }
+
+        if (walRes && walRes.ok) {
+          const wData = await walRes.json();
+          if (Array.isArray(wData) && wData.length) {
+            state.wallets = wData.map(w => ({
+              userId: w.user_id,
+              name: w.full_name || 'Mahasiswa KampusGo',
+              nim: w.nim || '-',
+              balance: Number(w.balance || 0),
+              points: Number(w.points || 0)
+            }));
+          } else if (wData && wData.balance !== undefined) {
+            state.wallets[0].balance = Number(wData.balance);
+            state.wallets[0].points = Number(wData.points || 0);
+          }
+        }
+
+        if (setRes && setRes.ok) {
+          const sData = await setRes.json();
+          if (sData && sData.promoText) {
+            state.settings = { ...state.settings, ...sData };
+            try { localStorage.setItem('kampusgo_settings', JSON.stringify(state.settings)); } catch (_) {}
+          }
+        }
+
+        const lt = document.getElementById('live-time');
+        if (lt) lt.textContent = `Live • ${state.lastSync}`;
+
+        const sig = JSON.stringify([state.orders.length, state.orders.map(o => o.id + o.status), state.partners.map(p => p.id + p.status), state.wallets.map(w => w.balance)]);
+        if (force || sig !== _lastSig) {
+          _lastSig = sig;
+          if (!isUiBusy()) render();
+        }
+      } catch (_) {
+        state.syncOnline = false;
+        const lt = document.getElementById('live-time');
+        if (lt) lt.textContent = `Lokal • ${nowStr()}`;
+      }
+    }
+
+    function renderKpis() {
+      const totalOmzet = state.orders.filter(o => o.status !== 'cancelled').reduce((a, b) => a + b.total, 0);
+      const activeCount = state.orders.filter(o => o.status === 'in_progress' || o.status === 'pending').length;
+      const pendingMitra = state.partners.filter(p => p.status === 'pending').length;
+      const totalSaldo = state.wallets.reduce((a, b) => a + b.balance, 0);
+
+      return `
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Total Omzet</p>
+            <p class="text-xl font-extrabold text-emerald-700 mt-1">${rp(totalOmzet)}</p>
+            <p class="text-[11px] text-slate-500 mt-1">${state.orders.length} transaksi tercatat</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Order Aktif</p>
+            <p class="text-xl font-extrabold text-slate-900 mt-1">${activeCount}</p>
+            <p class="text-[11px] text-amber-600 font-semibold mt-1">Butuh pantauan realtime</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Mitra Pending</p>
+            <p class="text-xl font-extrabold text-amber-600 mt-1">${pendingMitra}</p>
+            <p class="text-[11px] text-slate-500 mt-1">Menunggu verifikasi admin</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Total Saldo CPay</p>
+            <p class="text-xl font-extrabold text-sky-700 mt-1">${rp(totalSaldo)}</p>
+            <p class="text-[11px] text-slate-500 mt-1">${state.wallets.length} dompet aktif</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOrdersTab() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const filtered = state.orders.filter(o => {
+        const ms = state.filterStatus === 'Semua'
+          || (state.filterStatus === 'Diproses' && (o.status === 'in_progress' || o.status === 'pending'))
+          || (state.filterStatus === 'Selesai' && o.status === 'completed')
+          || (state.filterStatus === 'Dibatalkan' && o.status === 'cancelled');
+        const mq = !q || String(o.id).toLowerCase().includes(q) || o.route.toLowerCase().includes(q) || o.feature.toLowerCase().includes(q);
+        return ms && mq;
+      });
+
+      const badge = (st) => {
+        if (st === 'completed') return 'bg-emerald-100 text-emerald-700';
+        if (st === 'cancelled') return 'bg-rose-100 text-rose-700';
+        return 'bg-amber-100 text-amber-800';
+      };
+
+      const label = (st) => st === 'completed' ? 'Disetujui / Selesai' : (st === 'cancelled' ? 'Dibatalkan' : 'Diproses');
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Kendali Transaksi Realtime</h2>
+              <p class="text-[11px] text-slate-500">Setujui, batalkan, atau hapus transaksi langsung ke database pengguna</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input id="admin-search" type="text" value="${state.searchQuery}" placeholder="Cari order / rute..." class="text-xs border border-slate-200 rounded-xl px-3 py-2 w-44 bg-slate-50" />
+              <div class="flex bg-slate-100 p-1 rounded-xl gap-1">
+                ${['Semua', 'Diproses', 'Selesai', 'Dibatalkan'].map(f => `
+                  <button data-filter="${f}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${state.filterStatus === f ? 'bg-slate-900 text-white' : 'text-slate-600'}">${f}</button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase border-b border-slate-100">
+                  <th class="px-4 py-3">Kode</th>
+                  <th class="px-4 py-3">Layanan &amp; Rute</th>
+                  <th class="px-4 py-3">Nominal</th>
+                  <th class="px-4 py-3">Status</th>
+                  <th class="px-4 py-3 text-right">Aksi Admin</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-xs">
+                ${filtered.length === 0 ? `
+                  <tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Tidak ada transaksi ditemukan.</td></tr>
+                ` : filtered.map(o => `
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-4 py-3 font-bold text-slate-900 whitespace-nowrap">${o.id}<div class="text-[10px] font-normal text-slate-400">${o.time}</div></td>
+                    <td class="px-4 py-3">
+                      <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px] uppercase">${o.feature}</span>
+                      <p class="font-semibold text-slate-800 mt-1">${o.route}</p>
+                    </td>
+                    <td class="px-4 py-3 font-extrabold text-slate-900 whitespace-nowrap">${rp(o.total)}</td>
+                    <td class="px-4 py-3">
+                      <span class="px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap ${badge(o.status)}">${label(o.status)}</span>
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                      <div class="inline-flex gap-1.5">
+                        ${o.status !== 'completed' ? `<button data-order-action="completed|${o.dbId}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">Setujui</button>` : ''}
+                        ${o.status !== 'cancelled' ? `<button data-order-action="cancelled|${o.dbId}" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-[11px] font-bold">Batalkan</button>` : ''}
+                        <button data-order-delete="${o.dbId}" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white text-[11px] font-bold">Hapus</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderWalletsTab() {
+      return `
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Kelola Saldo CPay Pengguna</h2>
+              <p class="text-[11px] text-slate-500">Tambah atau kurangi saldo CPay pengguna secara langsung dan realtime</p>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-600">Pilih Akun Pengguna</label>
+              <select id="wal-user-sel" class="w-full mt-1 border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white">
+                ${state.wallets.map(w => `
+                  <option value="${w.userId}">${w.name} (${w.nim}) — ${rp(w.balance)}</option>
+                `).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-600">Nominal Penyesuaian (Rp)</label>
+              <input id="wal-amount" type="number" min="1000" value="50000" class="w-full mt-1 border border-slate-200 rounded-xl px-3 py-2.5 text-base font-bold" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-600">Catatan Admin</label>
+              <input id="wal-note" type="text" placeholder="Contoh: Koreksi Top Up / Bonus Mitra" class="w-full mt-1 border border-slate-200 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <button data-wallet-adjust="add" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i> Tambah Saldo
+              </button>
+              <button data-wallet-adjust="sub" class="py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                <i data-lucide="minus-circle" class="w-4 h-4"></i> Kurangi Saldo
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <h2 class="text-sm font-bold text-slate-900">Daftar Dompet CPay Aktif</h2>
+            <div class="space-y-2.5">
+              ${state.wallets.map(w => `
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                  <div>
+                    <p class="text-sm font-bold text-slate-900">${w.name}</p>
+                    <p class="text-[11px] text-slate-500">NIM ${w.nim} • ${w.points.toLocaleString('id-ID')} Poin</p>
+                  </div>
+                  <p class="text-base font-extrabold text-emerald-700">${rp(w.balance)}</p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPartnersTab() {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Verifikasi Pendaftaran Mitra KampusGo</h2>
+            <p class="text-[11px] text-slate-500">Setujui atau tolak berkas mitra mahasiswa secara realtime</p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-3">
+            ${state.partners.map(p => `
+              <div class="p-4 rounded-2xl border border-slate-200 flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="text-[10px] font-bold uppercase text-emerald-700">${p.service}</span>
+                    <h3 class="text-sm font-bold text-slate-900">${p.name} <span class="font-normal text-slate-400">(${p.nim})</span></h3>
+                    <p class="text-xs text-slate-500 mt-0.5">${p.detail} • ${p.plate || '-'}</p>
+                  </div>
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${p.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : p.status === 'rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}">
+                    ${p.status === 'approved' ? 'Terverifikasi' : p.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                  </span>
+                </div>
+                <div class="flex gap-2 pt-2 border-t border-slate-100">
+                  ${p.status !== 'approved' ? `<button data-verify-partner="${p.id}|approved" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Setujui Mitra</button>` : ''}
+                  ${p.status !== 'rejected' ? `<button data-verify-partner="${p.id}|rejected" class="flex-1 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Tolak</button>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderUsersTab() {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Kontrol Biodata Akun Mahasiswa (Khusus Admin)</h2>
+              <p class="text-[11px] text-slate-500">Biodata pengguna terkunci di sisi user dan hanya dapat diedit oleh Admin</p>
+            </div>
+          </div>
+          <div class="space-y-3">
+            ${state.users.map((u, idx) => `
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-sm font-bold text-slate-900">${u.name}</h3>
+                    <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">🔒 Terkunci di User</span>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">NIM ${u.nim} • ${u.univ} (${u.faculty}) • WA: ${u.phone}</p>
+                </div>
+                <button data-edit-user="${idx}" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Edit Biodata (Admin)</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSettingsTab() {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm max-w-2xl space-y-4">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Custom Teks Online &amp; Tarif Web Pengguna</h2>
+            <p class="text-[11px] text-slate-500">Perubahan langsung tersimpan online dan otomatis tampil di web pengguna</p>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="text-xs font-bold text-slate-700">Teks Banner Promo Utama (Home)</label>
+              <input id="set-promo" type="text" value="${state.settings.promoText}" class="w-full mt-1 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="text-xs font-bold text-slate-700">Teks Pengumuman Live / Notifikasi</label>
+              <input id="set-announce" type="text" value="${state.settings.announcementText}" class="w-full mt-1 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs font-bold text-slate-700">Tarif Nebeng Ride / km (Rp)</label>
+                <input id="set-ride" type="number" value="${state.settings.rideRatePerKm}" class="w-full mt-1 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold" />
+              </div>
+              <div>
+                <label class="text-xs font-bold text-slate-700">Tarif Nebeng Car / km (Rp)</label>
+                <input id="set-car" type="number" value="${state.settings.carRatePerKm}" class="w-full mt-1 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold" />
+              </div>
+            </div>
+            <button data-action="save-settings" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">
+              Terapkan Online ke Web Pengguna
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.classList.toggle('bg-emerald-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+
+      const main = document.getElementById('admin-main');
+      let body = '';
+      if (state.activeTab === 'orders') body = renderOrdersTab();
+      else if (state.activeTab === 'wallets') body = renderWalletsTab();
+      else if (state.activeTab === 'partners') body = renderPartnersTab();
+      else if (state.activeTab === 'users') body = renderUsersTab();
+      else body = renderSettingsTab();
+
+      main.innerHTML = renderKpis() + body;
+      lucide.createIcons();
+    }
+
+    document.addEventListener('click', async (e) => {
+      const t = e.target.closest('button');
+      if (!t) {
+        if (e.target.id === 'modal-backdrop') closeModal();
+        return;
+      }
+
+      if (t.dataset.action === 'close-modal') { closeModal(); return; }
+      if (t.dataset.action === 'manual-sync') { syncBackendAdmin(true); showToast('Data disinkronkan!'); return; }
+      if (t.dataset.tab) { state.activeTab = t.dataset.tab; render(); return; }
+      if (t.dataset.filter) { state.filterStatus = t.dataset.filter; render(); return; }
+
+      if (t.dataset.orderAction) {
+        const [newStatus, id] = t.dataset.orderAction.split('|');
+        const o = state.orders.find(x => String(x.dbId) === String(id) || String(x.id) === String(id));
+        if (o) o.status = newStatus;
+        render();
+        try {
+          await fetch(`${API_BASE}/orders/${id}/status`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: newStatus })
+          });
+        } catch (_) {}
+        broadcastUpdate('orders', { id, status: newStatus });
+        showToast(newStatus === 'completed' ? 'Transaksi disetujui!' : 'Transaksi dibatalkan.');
+        return;
+      }
+
+      if (t.dataset.orderDelete) {
+        const id = t.dataset.orderDelete;
+        state.orders = state.orders.filter(x => String(x.dbId) !== String(id) && String(x.id) !== String(id));
+        render();
+        try {
+          await fetch(`${API_BASE}/orders/${id}`, { method: 'DELETE' });
+        } catch (_) {}
+        broadcastUpdate('orders', { id, deleted: true });
+        showToast('Transaksi dihapus permanen.');
+        return;
+      }
+
+      if (t.dataset.walletAdjust) {
+        const mode = t.dataset.walletAdjust;
+        const userId = document.getElementById('wal-user-sel').value;
+        const amt = Number(document.getElementById('wal-amount').value || 0);
+        const note = document.getElementById('wal-note').value.trim() || (mode === 'add' ? 'Tambah Saldo Admin' : 'Pengurangan Saldo Admin');
+        if (!amt || amt <= 0) { showToast('Masukkan nominal saldo yang valid.'); return; }
+        const delta = mode === 'add' ? amt : -amt;
+        const w = state.wallets.find(x => x.userId === userId);
+        if (w) w.balance = Math.max(0, w.balance + delta);
+        render();
+        try {
+          await fetch(`${API_BASE}/admin/wallet/adjust`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId, delta, note })
+          });
+        } catch (_) {}
+        broadcastUpdate('wallet', { userId, delta });
+        showToast(`${mode === 'add' ? 'Penambahan' : 'Pengurangan'} saldo ${rp(amt)} berhasil!`);
+        return;
+      }
+
+      if (t.dataset.verifyPartner) {
+        const [id, status] = t.dataset.verifyPartner.split('|');
+        const p = state.partners.find(x => String(x.id) === String(id));
+        if (p) p.status = status;
+        render();
+        try {
+          await fetch(`${API_BASE}/partners/${id}/verify`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status })
+          });
+        } catch (_) {}
+        broadcastUpdate('partners', { id, status });
+        showToast(`Mitra ${status === 'approved' ? 'disetujui' : 'ditolak'}!`);
+        return;
+      }
+
+      if (t.dataset.editUser !== undefined) {
+        const idx = Number(t.dataset.editUser);
+        const u = state.users[idx];
+        if (!u) return;
+        openModal(`
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-base font-bold text-slate-900">Edit Biodata Mahasiswa (Admin)</h3>
+            <button data-action="close-modal" class="text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <div class="space-y-2.5">
+            <input id="adm-u-name" type="text" value="${u.name}" placeholder="Nama Lengkap" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2" />
+            <input id="adm-u-nim" type="text" value="${u.nim}" placeholder="NIM / NPM" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2" />
+            <input id="adm-u-univ" type="text" value="${u.univ}" placeholder="Universitas" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2" />
+            <input id="adm-u-fac" type="text" value="${u.faculty}" placeholder="Fakultas" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2" />
+            <input id="adm-u-phone" type="text" value="${u.phone}" placeholder="No. WhatsApp" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2" />
+            <button data-save-user="${idx}" class="w-full py-3 rounded-xl bg-emerald-600 text-white text-sm font-bold">Simpan Perubahan Biodata</button>
+          </div>
+        `);
+        return;
+      }
+
+      if (t.dataset.saveUser !== undefined) {
+        const idx = Number(t.dataset.saveUser);
+        const u = state.users[idx];
+        if (!u) return;
+        u.name = document.getElementById('adm-u-name').value.trim() || u.name;
+        u.nim = document.getElementById('adm-u-nim').value.trim() || u.nim;
+        u.univ = document.getElementById('adm-u-univ').value.trim() || u.univ;
+        u.faculty = document.getElementById('adm-u-fac').value.trim() || u.faculty;
+        u.phone = document.getElementById('adm-u-phone').value.trim() || u.phone;
+        try {
+          const cur = JSON.parse(localStorage.getItem('kampusgo_user') || '{}');
+          localStorage.setItem('kampusgo_user', JSON.stringify({ ...cur, ...u }));
+        } catch (_) {}
+        try {
+          await fetch(`${API_BASE}/admin/users/${u.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(u)
+          });
+        } catch (_) {}
+        closeModal();
+        broadcastUpdate('user', u);
+        showToast('Biodata mahasiswa diperbarui oleh Admin!');
+        render();
+        return;
+      }
+
+      if (t.dataset.action === 'save-settings') {
+        state.settings.promoText = document.getElementById('set-promo').value.trim() || state.settings.promoText;
+        state.settings.announcementText = document.getElementById('set-announce').value.trim() || state.settings.announcementText;
+        state.settings.rideRatePerKm = Number(document.getElementById('set-ride').value) || 2500;
+        state.settings.carRatePerKm = Number(document.getElementById('set-car').value) || 4500;
+        try { localStorage.setItem('kampusgo_settings', JSON.stringify(state.settings)); } catch (_) {}
+        try {
+          await fetch(`${API_BASE}/admin/settings`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state.settings)
+          });
+        } catch (_) {}
+        broadcastUpdate('settings', state.settings);
+        showToast('Teks online & tarif berhasil diterapkan ke web pengguna!');
+        render();
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'admin-search') {
+        state.searchQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const inp = document.getElementById('admin-search');
+        if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+      }
+    });
+
+    loadLocalAdminMirror();
+    render();
+    syncBackendAdmin(true);
+    setInterval(() => {
+      if (!document.hidden) syncBackendAdmin();
+    }, 3000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncBackendAdmin(true);
+    });
+  </script>
+</body>
+</html>
