@@ -126,9 +126,52 @@
       } catch (_) {}
     }
 
+
+    function loadSavedUser() {
+      try {
+        const raw = localStorage.getItem('kampusgo_user');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.name) state.user = parsed;
+        }
+        const mRaw = localStorage.getItem('kampusgo_mitra');
+        if (mRaw) {
+          const m = JSON.parse(mRaw);
+          if (m && m.status) {
+            state.mitraStatus = m.status;
+            state.mitraService = m.service || '';
+            state.mitraDetail = m.detail || '';
+          }
+        }
+      } catch (_) {}
+    }
+
+    function saveUserLocally() {
+      try {
+        localStorage.setItem('kampusgo_user', JSON.stringify(state.user));
+        localStorage.setItem('kampusgo_mitra', JSON.stringify({
+          status: state.mitraStatus,
+          service: state.mitraService,
+          detail: state.mitraDetail
+        }));
+      } catch (_) {}
+    }
+
     // --- STATE ---
     const state = {
-      activeTab: 'home', // 'home' | 'aktivitas' | 'chat' | 'profil'
+      activeTab: 'home',
+      user: {
+        name: 'Andi Wijaya',
+        nim: '2306218940',
+        univ: 'Universitas Indonesia',
+        faculty: 'Teknik Informatika',
+        phone: '0812-1111-2222',
+        isRegistered: false
+      },
+      mitraStatus: 'none', // 'none' | 'pending' | 'approved'
+      mitraService: '',
+      mitraDetail: '',
+      mitraEarnings: 0,
       activeFeature: null,
       searchQuery: '',
       saldo: 150000,
@@ -255,6 +298,87 @@
           ]
         },
         {
+          id: 'c3',
+          name: 'Kak Dinda',
+          role: 'Tutor Kalkulus',
+          category: 'Tutor',
+          unread: 0,
+          time: 'Kemarin',
+          avatarBg: 'bg-teal-100 text-teal-700',
+          initials: 'KD',
+          messages: [
+            { from: 'them', text: 'Besok jam 15.00 di Perpus Pusat lantai 2 ya!', time: 'Kemarin' }
+          ]
+        },
+        {
+          id: 'c4',
+          name: 'Sinta (Pasar Murah)',
+          role: 'Meja Lipat Kost',
+          category: 'Pasar Murah',
+          unread: 0,
+          time: '12 Des',
+          avatarBg: 'bg-amber-100 text-amber-700',
+          initials: 'SN',
+          messages: [
+            { from: 'them', text: 'Masih ready kak, bisa COD di Kantin FEB.', time: '12 Des' }
+          ]
+        }
+      ],
+
+      foodItems: [
+        { id: 'f1', name: 'Ayam Geprek Kampus', stall: 'Kantin Teknik', rating: 4.8, price: 13000, cat: 'Kantin', tag: 'Terlaris' },
+        { id: 'f2', name: 'Es Kopi Susu Gula Aren', stall: 'Kantin FEB', rating: 4.9, price: 10000, cat: 'Minuman', tag: 'Hemat' },
+        { id: 'f3', name: 'Mie Ayam Bakso Pak Budi', stall: 'Kantin Pujasera', rating: 4.7, price: 12000, cat: 'Kantin', tag: 'Porsi Jumbo' },
+        { id: 'f4', name: 'Nasi Goreng Gila Mahasiswa', stall: 'Kantin FIB', rating: 4.8, price: 14000, cat: 'Terlaris', tag: 'Favorit' },
+        { id: 'f5', name: 'Matcha Latte Oat', stall: 'Kopi Perpus', rating: 4.9, price: 15000, cat: 'Minuman', tag: 'Baru' }
+      ],
+
+      events: [
+        { id: 'e1', title: 'Tech Fest & Seminar AI Kampus', cat: 'Seminar', date: '18 Des 2026', loc: 'Auditorium Utama', price: 0, badge: 'Gratis + E-Sertifikat' },
+        { id: 'e2', title: 'Acoustic Night BEM', cat: 'Konser', date: '19 Des 2026', loc: 'Lapangan Rektorat', price: 25000, badge: 'Konser Musik' },
+        { id: 'e3', title: 'Hackathon Inovasi Mahasiswa', cat: 'Lomba', date: '22 Des 2026', loc: 'Gedung Fasilkom', price: 35000, badge: 'Total Hadiah 10 Jt' },
+        { id: 'e4', title: 'Open Recruitment UKM Fotografi', cat: 'UKM', date: '24 Des 2026', loc: 'Student Center', price: 0, badge: 'UKM Kampus' }
+      ],
+
+      pasarItems: [
+        { id: 'p1', name: 'Meja Lipat Kost Kayu', price: 45000, cond: 'Bekas Mulus', loc: 'Kukusan', cat: 'Barang Kost', seller: 'Sinta' },
+        { id: 'p2', name: 'Kalkulator Ilmiah Casio', price: 110000, cond: 'COD Kampus', loc: 'UI Depok', cat: 'Alat Kuliah', seller: 'Dimas' },
+        { id: 'p3', name: 'Kipas Angin Mini USB', price: 30000, cond: 'Bekas 95%', loc: 'Pondok Cina', cat: 'Elektronik', seller: 'Rafi' },
+        { id: 'p4', name: 'Dispenser Galon Bawah', price: 180000, cond: 'Bisa Nego', loc: 'Kutek UI', cat: 'Barang Kost', seller: 'Ayu' }
+      ],
+
+      donasiCampaigns: [
+        { id: 'd1', title: 'Bantu UKT Teman Sebaya Semester Genap', collected: 15000000, target: 20000000, donors: 142, note: 'Semangat kuliahnya teman-teman!' },
+        { id: 'd2', title: 'Buka Puasa & Berbagi Panti Asuhan UKM', collected: 7200000, target: 12000000, donors: 86, note: 'Semoga berkah untuk semua.' }
+      ],
+
+      addresses: [
+        'Kost Melati • Jl. Sawo No. 12',
+        'Gerbang Utama Kampus UI',
+        'Perpustakaan Pusat UI',
+        'Fakultas Teknik Gedung A'
+      ]
+    };
+
+    const FEATURE_SVGS = {
+      'nebeng-ride': `<svg viewBox="0 0 48 48" class="w-10 h-10"><defs><linearGradient id="gRide" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22C55E"/><stop offset="100%" stop-color="#059669"/></linearGradient></defs><circle cx="13" cy="34" r="6" fill="#1E293B"/><circle cx="13" cy="34" r="2.5" fill="#CBD5E1"/><circle cx="35" cy="34" r="6" fill="#1E293B"/><circle cx="35" cy="34" r="2.5" fill="#CBD5E1"/><path d="M12 32 L20 22 L30 22 L35 32 Z" fill="url(#gRide)"/><path d="M27 14 L33 14 L35 22 L29 22 Z" fill="#16A34A"/><circle cx="23" cy="14" r="5" fill="#15803D"/><path d="M19 13 C19 10 27 10 27 13" fill="#BBF7D0"/></svg>`,
+      'nebeng-car': `<svg viewBox="0 0 48 48" class="w-10 h-10"><defs><linearGradient id="gCar" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#059669"/></linearGradient></defs><path d="M8 25 L13 15 C14 13 16 12 19 12 L29 12 C32 12 34 13 35 15 L40 25 Z" fill="url(#gCar)"/><path d="M14 23 L17 16 L31 16 L34 23 Z" fill="#E0F2FE"/><rect x="6" y="23" width="36" height="10" rx="4" fill="#10B981"/><circle cx="14" cy="34" r="5" fill="#1E293B"/><circle cx="14" cy="34" r="2" fill="#E2E8F0"/><circle cx="34" cy="34" r="5" fill="#1E293B"/><circle cx="34" cy="34" r="2" fill="#E2E8F0"/><rect x="9" y="26" width="5" height="3" rx="1.5" fill="#FEF08A"/><rect x="34" y="26" width="5" height="3" rx="1.5" fill="#FEF08A"/></svg>`,
+      'food': `<svg viewBox="0 0 48 48" class="w-10 h-10"><defs><linearGradient id="gFood" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FB7185"/><stop offset="100%" stop-color="#E11D48"/></linearGradient></defs><path d="M13 10 L13 24 M17 10 L17 24 M21 10 L21 24" stroke="#E11D48" stroke-width="2.5" stroke-linecap="round"/><rect x="15" y="22" width="4" height="16" rx="2" fill="#BE123C"/><ellipse cx="31" cy="17" rx="5" ry="7" fill="url(#gFood)"/><rect x="29" y="23" width="4" height="15" rx="2" fill="#BE123C"/><circle cx="24" cy="36" r="2" fill="#FDA4AF" opacity="0.5"/></svg>`,
+      'paket': `<svg viewBox="0 0 48 48" class="w-9 h-9"><rect x="10" y="13" width="28" height="24" rx="5" fill="#22C55E"/><path d="M10 18 L38 18" stroke="#15803D" stroke-width="2"/><rect x="20" y="13" width="8" height="7" fill="#BBF7D0"/><path d="M24 31 L24 23 M20 27 L24 23 L28 27" stroke="#FEF08A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      'jastip': `<svg viewBox="0 0 48 48" class="w-9 h-9"><path d="M17 17 C17 12 31 12 31 17" fill="none" stroke="#7C3AED" stroke-width="3" stroke-linecap="round"/><rect x="11" y="16" width="26" height="22" rx="5" fill="#8B5CF6"/><rect x="15" y="12" width="7" height="6" rx="2" fill="#FBBF24"/><rect x="25" y="11" width="7" height="7" rx="2" fill="#34D399"/><circle cx="24" cy="27" r="4" fill="#DDD6FE"/></svg>`,
+      'tagihan': `<svg viewBox="0 0 48 48" class="w-9 h-9"><path d="M13 9 L35 9 L35 39 L30 36 L24 39 L18 36 L13 39 Z" fill="#38BDF8"/><rect x="17" y="15" width="14" height="3" rx="1.5" fill="#E0F2FE"/><rect x="17" y="21" width="10" height="3" rx="1.5" fill="#E0F2FE"/><path d="M29 22 L25 29 L29 29 L27 35 L33 27 L29 27 Z" fill="#FDE047"/></svg>`,
+      'kost': `<svg viewBox="0 0 48 48" class="w-9 h-9"><path d="M8 22 L24 10 L40 22 L37 22 L37 37 L11 37 L11 22 Z" fill="#6366F1"/><rect x="16" y="24" width="16" height="13" rx="2" fill="#E0E7FF"/><circle cx="24" cy="30" r="4" fill="#4F46E5"/><circle cx="24" cy="30" r="2" fill="#A5B4FC"/></svg>`,
+      'guru': `<svg viewBox="0 0 48 48" class="w-9 h-9"><rect x="11" y="26" width="26" height="9" rx="3" fill="#0D9488"/><rect x="13" y="20" width="22" height="7" rx="2.5" fill="#14B8A6"/><path d="M9 14 L24 8 L39 14 L24 20 Z" fill="#1E293B"/><circle cx="36" cy="19" r="2" fill="#FBBF24"/></svg>`,
+      'event': `<svg viewBox="0 0 48 48" class="w-9 h-9"><rect x="8" y="15" width="32" height="18" rx="4" fill="#F43F5E"/><circle cx="8" cy="24" r="3" fill="#FFFFFF"/><circle cx="40" cy="24" r="3" fill="#FFFFFF"/><path d="M24 19 L25.8 22.6 L29.8 23.2 L26.9 26 L27.6 30 L24 28.1 L20.4 30 L21.1 26 L18.2 23.2 L22.2 22.6 Z" fill="#FEF08A"/></svg>`,
+      'pasar': `<svg viewBox="0 0 48 48" class="w-9 h-9"><path d="M12 12 L26 12 L38 24 L24 38 L12 26 Z" fill="#F59E0B"/><circle cx="18" cy="18" r="2.5" fill="#FFFFFF"/><text x="20" y="29" font-size="11" font-weight="800" fill="#FFFFFF">%</text></svg>`,
+      'donasi': `<svg viewBox="0 0 48 48" class="w-9 h-9"><path d="M24 37 C24 37 10 28 10 18 C10 13 14 10 18.5 10 C21.5 10 23.3 11.7 24 13.5 C24.7 11.7 26.5 10 29.5 10 C34 10 38 13 38 18 C38 28 24 37 24 37 Z" fill="#EC4899"/><circle cx="19" cy="17" r="2" fill="#FBCFE8"/></svg>`,
+      'pindah': `<svg viewBox="0 0 48 48" class="w-9 h-9"><rect x="7" y="16" width="21" height="16" rx="3" fill="#06B6D4"/><path d="M28 20 L36 20 L41 26 L41 32 L28 32 Z" fill="#0284C7"/><rect x="31" y="22" width="6" height="4" rx="1" fill="#E0F2FE"/><circle cx="15" cy="34" r="4" fill="#1E293B"/><circle cx="35" cy="34" r="4" fill="#1E293B"/></svg>`,
+      'lainnya': `<svg viewBox="0 0 48 48" class="w-9 h-9"><circle cx="17" cy="17" r="5" fill="#475569"/><circle cx="31" cy="17" r="5" fill="#475569"/><circle cx="17" cy="31" r="5" fill="#475569"/><circle cx="31" cy="31" r="5" fill="#059669"/></svg>`
+    };
+
+    const FEATURES = [
+      { id: 'nebeng-ride', name: 'Nebeng Ride', icon: 'bike', bg: 'bg-emerald-100', text: 'text-emerald-600', desc: 'Tumpangan motor sesama mahasiswa' },
+      { id: 'nebeng-car', name: 'Nebeng Car', icon: 'car', bg:       {
           id: 'c3',
           name: 'Kak Dinda',
           role: 'Tutor Kalkulus',
