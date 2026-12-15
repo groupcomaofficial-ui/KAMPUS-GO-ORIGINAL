@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KampusGo Admin — Dashboard Pengendali Transaksi & Mitra</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #F1F5F9; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-900">
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-extrabold leading-tight">KampusGo Admin</h1>
+          <p class="text-[11px] text-slate-400">Kontrol Transaksi, Mitra &amp; Pengaturan</p>
+        </div>
+      </div>
+
+      <div class="flex bg-slate-800 p-1 rounded-xl gap-1">
+        <button data-tab="orders" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">Transaksi</button>
+        <button data-tab="partners" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">Mitra</button>
+        <button data-tab="settings" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition">Custom Teks</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="admin-main" class="max-w-5xl mx-auto px-4 py-6 space-y-6"></main>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+    <span id="toast-msg">Berhasil!</span>
+  </div>
+
+  <script>
+    const API_BASE = '/api';
+
+    const state = {
+      activeTab: 'orders',
+      filterStatus: 'Semua',
+      searchQuery: '',
+      promoText: 'Cerita 2026 kamu bareng KampusGo',
+      rideRatePerKm: 2500,
+      carRatePerKm: 4500,
+
+      orders: [
+        { id: 'ORD-1042', customer: 'Andi Wijaya', feature: 'nebeng_ride', route: 'Kost Melati → Gerbang Utama UI', total: 6000, status: 'in_progress', time: '2 mnt lalu' },
+        { id: 'ORD-1041', customer: 'Siti Aulia', feature: 'food', route: 'Ayam Geprek Kampus • Kantin Teknik', total: 13000, status: 'completed', time: '18 mnt lalu' },
+        { id: 'ORD-1040', customer: 'Budi Santoso', feature: 'jastip', route: 'Koperasi → Perpus Pusat', total: 4000, status: 'completed', time: '1 jam lalu' },
+        { id: 'ORD-1039', customer: 'Nadia Putri', feature: 'tagihan', route: 'Token Listrik Kost 200 kWh', total: 102500, status: 'completed', time: '2 jam lalu' }
+      ],
+
+      partners: [
+        { id: 'MIT-201', name: 'Dina Larasati', nim: '2306198221', service: 'Food (Kantin)', detail: 'Dapur Kost Dina • Rice Bowl', status: 'pending' },
+        { id: 'MIT-202', name: 'Fajar Nugroho', nim: '2206091145', service: 'Nebeng Ride', detail: 'Honda Vario 160 • B 5120 UI', status: 'pending' },
+        { id: 'MIT-199', name: 'Raka Pratama', nim: '2306110099', service: 'Nebeng Ride', detail: 'Honda Beat • B 4125 UI', status: 'approved' }
+      ]
+    };
+
+    const rp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    async function syncBackendAdmin() {
+      try {
+        const [ordRes, patRes] = await Promise.all([
+          fetch(`${API_BASE}/orders`),
+          fetch(`${API_BASE}/partners`)
+        ]);
+        if (ordRes.ok) {
+          const rows = await ordRes.json();
+          if (Array.isArray(rows) && rows.length) {
+            state.orders = rows.map(r => ({
+              id: r.order_code || r.id,
+              customer: r.customer_id?.slice(0, 8) || 'Mahasiswa',
+              feature: r.feature_type,
+              route: `${r.pickup_location || ''} → ${r.dropoff_location || ''}`,
+              total: Number(r.total_price || 0),
+              status: r.status,
+              time: new Date(r.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+            }));
+          }
+        }
+        if (patRes.ok) {
+          const pRows = await patRes.json();
+          if (Array.isArray(pRows) && pRows.length) {
+            state.partners = pRows.map(p => ({
+              id: p.id,
+              name: p.full_name || 'Mahasiswa',
+              nim: p.nim || '-',
+              service: p.service_type,
+              detail: `${p.business_or_vehicle_name} • ${p.plate_or_location || ''}`,
+              status: p.verification_status
+            }));
+          }
+        }
+        render();
+      } catch (_) {}
+    }
+
+    function render() {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const active = b.dataset.tab === state.activeTab;
+        b.classList.toggle('bg-emerald-600', active);
+        b.classList.toggle('text-white', active);
+        b.classList.toggle('text-slate-300', !active);
+      });
+
+      const totalVol = state.orders.filter(o => o.status !== 'cancelled').reduce((a, b) => a + b.total, 0);
+      const pendingMitra = state.partners.filter(p => p.status === 'pending').length;
+      const activeOrders = state.orders.filter(o => o.status === 'in_progress' || o.status === 'searching').length;
+
+      const kpis = `
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500">Total Transaksi</p>
+            <p class="text-xl font-extrabold text-slate-900 mt-1">${state.orders.length}</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500">Volume CPay</p>
+            <p class="text-xl font-extrabold text-emerald-700 mt-1">${rp(totalVol)}</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500">Order Aktif</p>
+            <p class="text-xl font-extrabold text-sky-600 mt-1">${activeOrders}</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500">Mitra Pending</p>
+            <p class="text-xl font-extrabold text-amber-600 mt-1">${pendingMitra}</p>
+          </div>
+        </div>
+      `;
+
+      let body = '';
+      if (state.activeTab === 'orders') body = renderOrders();
+      else if (state.activeTab === 'partners') body = renderPartners();
+      else body = renderSettings();
+
+      document.getElementById('admin-main').innerHTML = kpis + body;
+      lucide.createIcons();
+    }
+
+    function renderOrders() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const list = state.orders.filter(o => {
+        const ms = state.filterStatus === 'Semua' || o.status === state.filterStatus;
+        const mq = !q || o.id.toLowerCase().includes(q) || o.route.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q);
+        return ms && mq;
+      });
+
+      return `
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-base font-extrabold text-slate-900">Kendali Transaksi Pelanggan</h2>
+            <div class="flex gap-2">
+              <input id="adm-search" type="text" value="${state.searchQuery}" placeholder="Cari kode / rute..." class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs" />
+              <select id="adm-status-sel" class="border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold bg-white">
+                <option value="Semua" ${state.filterStatus === 'Semua' ? 'selected' : ''}>Semua Status</option>
+                <option value="in_progress" ${state.filterStatus === 'in_progress' ? 'selected' : ''}>Proses</option>
+                <option value="completed" ${state.filterStatus === 'completed' ? 'selected' : ''}>Selesai</option>
+                <option value="cancelled" ${state.filterStatus === 'cancelled' ? 'selected' : ''}>Dibatalkan</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            ${list.map(o => `
+              <div class="p-4 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-extrabold text-slate-900">${o.id}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">${o.feature}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${o.status === 'completed' ? 'bg-emerald-100 text-emerald-700' : o.status === 'cancelled' ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700'}">${o.status}</span>
+                  </div>
+                  <p class="text-xs font-semibold text-slate-800 mt-1">${o.route}</p>
+                  <p class="text-[11px] text-slate-500">Pelanggan: ${o.customer} • ${o.time}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-extrabold text-emerald-700 mr-2">${rp(o.total)}</span>
+                  ${o.status === 'in_progress' ? `
+                    <button data-set-order="${o.id}|completed" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Selesaikan</button>
+                    <button data-set-order="${o.id}|cancelled" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">Batalkan</button>
+                  ` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPartners() {
+      return `
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <h2 class="text-base font-extrabold text-slate-900">Verifikasi Mitra Mahasiswa</h2>
+          <div class="space-y-3">
+            ${state.partners.map(p => `
+              <div class="p-4 rounded-2xl border ${p.status === 'pending' ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200'} flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p class="text-sm font-bold text-slate-900">${p.name} <span class="text-xs font-normal text-slate-500">(NIM ${p.nim})</span></p>
+                  <p class="text-xs font-semibold text-emerald-700">${p.service} • ${p.detail}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${p.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : p.status === 'rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}">${p.status}</span>
+                  ${p.status === 'pending' ? `
+                    <button data-verify="${p.id}|rejected" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-bold">Tolak</button>
+                    <button data-verify="${p.id}|approved" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Setujui</button>
+                  ` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSettings() {
+      return `
+        <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+          <h2 class="text-base font-extrabold text-slate-900">Custom Teks &amp; Tarif Dasar Aplikasi</h2>
+          <div class="space-y-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-600">Teks Banner Utama</label>
+              <input id="set-promo" type="text" value="${state.promoText}" class="w-full mt-1 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Tarif Nebeng Ride / km (Rp)</label>
+                <input id="set-ride" type="number" value="${state.rideRatePerKm}" class="w-full mt-1 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Tarif Nebeng Car / km (Rp)</label>
+                <input id="set-car" type="number" value="${state.carRatePerKm}" class="w-full mt-1 border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+              </div>
+            </div>
+            <button data-action="save-settings" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Simpan Pengaturan</button>
+          </div>
+        </div>
+      `;
+    }
+
+    document.addEventListener('click', async (e) => {
+      const t = e.target.closest('button');
+      if (!t) return;
+      if (t.dataset.tab) { state.activeTab = t.dataset.tab; render(); return; }
+      if (t.dataset.setOrder) {
+        const [id, status] = t.dataset.setOrder.split('|');
+        const o = state.orders.find(x => x.id === id);
+        if (o) {
+          o.status = status;
+          showToast(`Order ${id} diubah menjadi ${status}.`);
+          render();
+        }
+        return;
+      }
+      if (t.dataset.verify) {
+        const [id, status] = t.dataset.verify.split('|');
+        const p = state.partners.find(x => x.id === id);
+        if (p) {
+          p.status = status;
+          try {
+            await fetch(`${API_BASE}/partners/${id}/verify`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status })
+            });
+          } catch (_) {}
+          showToast(`Mitra ${p.name} ${status === 'approved' ? 'disetujui' : 'ditolak'}!`);
+          render();
+        }
+        return;
+      }
+      if (t.dataset.action === 'save-settings') {
+        state.promoText = document.getElementById('set-promo').value.trim();
+        state.rideRatePerKm = Number(document.getElementById('set-ride').value) || 2500;
+        state.carRatePerKm = Number(document.getElementById('set-car').value) || 4500;
+        showToast('Pengaturan teks & tarif disimpan!');
+        render();
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.target.id === 'adm-status-sel') { state.filterStatus = e.target.value; render(); }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'adm-search') {
+        state.searchQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const inp = document.getElementById('adm-search');
+        if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+      }
+    });
+
+    render();
+    syncBackendAdmin();
+  </script>
+</body>
+</html>
