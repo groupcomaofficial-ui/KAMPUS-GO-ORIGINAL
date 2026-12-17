@@ -577,6 +577,21 @@
       foodCategory: 'Semua',
       foodDrop: 'Gedung Kuliah A',
       foodCart: {},
+      foodNote: '',
+      foodAddress: (function(){
+        try {
+          const r = localStorage.getItem('xampus_food_address');
+          if (r) return JSON.parse(r);
+        } catch (_) {}
+        return {
+          label: 'Gedung Kuliah A',
+          detail: '',
+          courierNote: '',
+          lat: -6.36460,
+          lng: 106.82860
+        };
+      })(),
+      foodAddrResults: [],
 
       jastipTab: 'titip',
       jastipTip: 10000,
@@ -947,6 +962,7 @@
       clearTimeout(_geoTimer);
       if (!query || query.trim().length < 3) {
         if (target === 'saved-addr') state.addrGeoResults = [];
+        else if (target === 'food-addr') state.foodAddrResults = [];
         else state.geoResults = [];
         render();
         return;
@@ -963,6 +979,11 @@
               lng: Number(Number(r.lon).toFixed(5))
             }));
             if (target === 'saved-addr') state.addrGeoResults = mapped;
+            else if (target === 'food-addr') {
+              state.foodAddrResults = mapped;
+              renderFoodAddrResultsInModal();
+              return;
+            }
             else { state.geoResults = mapped; state.geoTarget = target; }
             const ae = document.activeElement?.id;
             const pos = document.activeElement?.selectionStart;
@@ -1578,8 +1599,206 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
       `;
     }
 
+    function saveFoodAddress() {
+      try { localStorage.setItem('xampus_food_address', JSON.stringify(state.foodAddress)); } catch (_) {}
+      state.foodDrop = state.foodAddress.label;
+    }
+
+    function calcFoodDeliveryFee() {
+      // Base Kantin UI center (-6.3646, 106.8286)
+      const dLat = (state.foodAddress.lat - (-6.3646)) * 111;
+      const dLng = (state.foodAddress.lng - 106.8286) * 111 * Math.cos(-6.3646 * Math.PI / 180);
+      const km = Math.sqrt(dLat * dLat + dLng * dLng);
+      if (km < 0.8) return { km: Math.max(0.3, km), fee: 3000 };
+      const fee = Math.min(25000, Math.round((3000 + km * 2000) / 500) * 500);
+      return { km, fee };
+    }
+
+    let _foodMap = null;
+    let _foodMarker = null;
+
+    function initFoodPinMap() {
+      const el = document.getElementById('food-pin-map');
+      if (!el || typeof L === 'undefined') return;
+      if (_foodMap) { try { _foodMap.remove(); } catch (_) {} _foodMap = null; _foodMarker = null; }
+      const lat = Number(state.foodAddress.lat || -6.3646);
+      const lng = Number(state.foodAddress.lng || 106.8286);
+      _foodMap = L.map(el, { zoomControl: true }).setView([lat, lng], 16);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: '© Esri'
+      }).addTo(_foodMap);
+      _foodMarker = L.marker([lat, lng], { draggable: true }).addTo(_foodMap);
+
+      const updateCoords = (newLat, newLng) => {
+        const la = Number(newLat.toFixed(5));
+        const ln = Number(newLng.toFixed(5));
+        const hidLat = document.getElementById('food-addr-lat');
+        const hidLng = document.getElementById('food-addr-lng');
+        const coordEl = document.getElementById('food-addr-coord-badge');
+        if (hidLat) hidLat.value = la;
+        if (hidLng) hidLng.value = ln;
+        if (coordEl) coordEl.textContent = `${la}, ${ln}`;
+      };
+      _foodMarker.on('dragend', () => {
+        const pos = _foodMarker.getLatLng();
+        updateCoords(pos.lat, pos.lng);
+      });
+      _foodMap.on('click', (ev) => {
+        _foodMarker.setLatLng(ev.latlng);
+        updateCoords(ev.latlng.lat, ev.latlng.lng);
+      });
+      setTimeout(() => { try { _foodMap.invalidateSize(); } catch (_) {} }, 180);
+    }
+
+    function renderFoodAddrResultsInModal() {
+      const box = document.getElementById('food-addr-results');
+      if (!box) return;
+      if (!state.foodAddrResults.length) { box.innerHTML = ''; return; }
+      box.innerHTML = state.foodAddrResults.map(r => `
+        <button type="button" data-pick-food-addr="${r.name.replace(/"/g, '&quot;')}|${r.lat}|${r.lng}" class="w-full text-left px-3 py-2 text-xs hover:bg-emerald-50 border-b border-slate-100 last:border-b-0 flex items-start gap-2">
+          <span class="text-emerald-600 mt-0.5">📍</span>
+          <span class="font-semibold text-slate-800">${r.name}</span>
+        </button>
+      `).join('');
+    }
+
+    function openFoodAddressModal() {
+      const a = state.foodAddress;
+      const saved = (state.addresses || []).slice(0, 4);
+      openModal(`
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Alamat Pengantaran Kustom</h3>
+              <p class="text-[11px] text-slate-500">Geser pin peta atau cari titik lokasi pelanggan</p>
+            </div>
+            <button data-action="close-modal" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 font-bold">✕</button>
+          </div>
+
+          <div class="relative">
+            <input id="food-addr-search" type="text" value="${a.label}" placeholder="Cari gedung, kost, jalan, atau rumah..." class="w-full text-xs border border-slate-200 rounded-xl pl-3.5 pr-24 py-2.5 bg-slate-50 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button type="button" data-action="food-use-gps" class="absolute right-1.5 top-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">GPS Saya</button>
+            <div id="food-addr-results" class="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-[9999] max-h-40 overflow-y-auto"></div>
+          </div>
+
+          <div class="relative rounded-2xl overflow-hidden border border-slate-200 shadow-inner">
+            <div id="food-pin-map" class="w-full h-44 bg-slate-100 z-10"></div>
+            <span id="food-addr-coord-badge" class="absolute bottom-2 left-2 z-[500] bg-slate-900/80 text-white text-[10px] font-mono px-2 py-0.5 rounded-full backdrop-blur">${Number(a.lat).toFixed(5)}, ${Number(a.lng).toFixed(5)}</span>
+          </div>
+
+          <input id="food-addr-lat" type="hidden" value="${a.lat}" />
+          <input id="food-addr-lng" type="hidden" value="${a.lng}" />
+
+          ${saved.length ? `
+            <div>
+              <p class="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Alamat Tersimpan</p>
+              <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                ${saved.map(s => `
+                  <button type="button" data-pick-food-addr="${(s.label + ' — ' + s.addr).replace(/"/g, '&quot;')}|${s.lat || -6.3646}|${s.lng || 106.8286}" class="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
+                    📌 ${s.label}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div>
+            <label class="text-[11px] font-bold text-slate-700">Detail Alamat / Patokan <span class="text-rose-500">*</span></label>
+            <textarea id="food-addr-detail" rows="2" placeholder="Contoh: Gedung A Lt. 3, Ruang 302, samping tangga darurat / Pagar hitam depan warung" class="w-full mt-1 text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">${a.detail || ''}</textarea>
+          </div>
+
+          <div>
+            <label class="text-[11px] font-bold text-slate-700">Catatan untuk Kurir (Opsional)</label>
+            <input id="food-addr-courier" type="text" value="${a.courierNote || ''}" placeholder="Contoh: Titip di meja satpam / Chat WA saat tiba" class="w-full mt-1 text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+
+          <button type="button" data-action="save-food-addr" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-md">
+            Simpan Titik &amp; Alamat Pengantaran
+          </button>
+        </div>
+      `);
+      setTimeout(initFoodPinMap, 80);
+    }
+
+    function openFoodCheckoutModal() {
+      const entries = Object.entries(state.foodCart).filter(([, q]) => q > 0);
+      if (!entries.length) return;
+      let subtotal = 0;
+      const lines = entries.map(([fid, qty]) => {
+        const it = state.foodItems.find(x => x.id === fid);
+        if (!it) return null;
+        const lineTotal = it.price * qty;
+        subtotal += lineTotal;
+        return { it, qty, lineTotal };
+      }).filter(Boolean);
+
+      const { km, fee: delivFee } = calcFoodDeliveryFee();
+      const serviceFee = 1000;
+      const grandTotal = subtotal + delivFee + serviceFee;
+      const a = state.foodAddress;
+
+      openModal(`
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Konfirmasi Pesanan Food</h3>
+              <p class="text-[11px] text-slate-500">Estimasi tiba 15–25 menit • +10 Coins</p>
+            </div>
+            <button data-action="close-modal" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 font-bold">✕</button>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200/80 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[10px] font-bold uppercase tracking-wide text-emerald-700">📍 Antar ke Lokasi Pelanggan (${km.toFixed(1)} km)</p>
+              <button type="button" data-action="open-food-addr" class="text-[10px] font-bold text-emerald-700 underline">Ubah</button>
+            </div>
+            <p class="text-xs font-extrabold text-slate-900">${a.label}</p>
+            <p class="text-[11px] text-slate-600">${a.detail || 'Belum ada detail patokan (ketuk Ubah untuk melengkapi)'}</p>
+            ${a.courierNote ? `<p class="text-[10px] text-emerald-700 font-semibold">💬 Kurir: ${a.courierNote}</p>` : ''}
+            <p class="text-[10px] font-mono text-slate-400">Pin: ${Number(a.lat).toFixed(5)}, ${Number(a.lng).toFixed(5)}</p>
+          </div>
+
+          <div class="border border-slate-200 rounded-2xl p-3 space-y-2 max-h-40 overflow-y-auto">
+            ${lines.map(l => `
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">${l.qty}x</span>
+                  <div class="min-w-0">
+                    <p class="font-bold text-slate-900 truncate">${l.it.name}</p>
+                    <p class="text-[10px] text-slate-400">${l.it.stall}</p>
+                  </div>
+                </div>
+                <span class="font-bold text-slate-800 shrink-0">${rp(l.lineTotal)}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div>
+            <label class="text-[11px] font-bold text-slate-700">Catatan Pesanan (Pedas, Es, dll.)</label>
+            <input id="food-order-note" type="text" value="${state.foodNote || ''}" placeholder="Contoh: Sambal dipisah, es sedikit" class="w-full mt-1 text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50" />
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl p-3 space-y-1.5 text-xs border border-slate-200">
+            <div class="flex justify-between text-slate-600"><span>Subtotal Makanan</span><span class="font-semibold">${rp(subtotal)}</span></div>
+            <div class="flex justify-between text-slate-600"><span>Ongkos Kirim (${km.toFixed(1)} km)</span><span class="font-semibold">${rp(delivFee)}</span></div>
+            <div class="flex justify-between text-slate-600"><span>Biaya Layanan</span><span class="font-semibold">${rp(serviceFee)}</span></div>
+            <div class="border-t border-dashed border-slate-300 pt-1.5 flex justify-between text-sm font-black text-slate-900">
+              <span>Total Bayar (XPay)</span>
+              <span class="text-emerald-700">${rp(grandTotal)}</span>
+            </div>
+            <p class="text-[10px] text-slate-500 text-right">Saldo XPay saat ini: <strong class="text-slate-800">${rp(state.saldo)}</strong></p>
+          </div>
+
+          <button type="button" data-confirm-food-order="${grandTotal}" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-lg">
+            Bayar &amp; Pesan Sekarang • ${rp(grandTotal)}
+          </button>
+        </div>
+      `);
+    }
+
     function renderFood() {
-      const cats = ['Semua', 'Kantin', 'Minuman', 'Terlaris'];
+      const cats = ['Semua', 'Kantin', 'Minuman', 'Terlaris', 'Hemat'];
       const q = state.foodSearch.trim().toLowerCase();
       const items = state.foodItems.filter(i => {
         const matchCat = state.foodCategory === 'Semua' || i.cat === state.foodCategory || i.tag === state.foodCategory;
@@ -1592,44 +1811,78 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
         const it = state.foodItems.find(x => x.id === fid);
         if (it && qty > 0) { totalQty += qty; totalPrice += it.price * qty; }
       });
+      const { km, fee: delivFee } = calcFoodDeliveryFee();
+      const a = state.foodAddress;
 
       return `
-        ${featureHeader('Kampus Food', `Antar ke ${state.foodDrop}`)}
-        <div class="p-4 space-y-3.5">
-          <div class="flex gap-2">
-            <input id="food-search" type="text" value="${state.foodSearch}" placeholder="Cari ayam geprek, kopi, kantin..." class="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs" />
-            <select id="food-drop-sel" class="bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-semibold text-emerald-700">
-              ${['Gedung Kuliah A', 'Perpus Pusat', 'Kantin Teknik'].map(d => `<option value="${d}" ${state.foodDrop === d ? 'selected' : ''}>${d}</option>`).join('')}
-            </select>
+        ${featureHeader('Xampus Food', `Antar ke ${a.label}`)}
+        <div class="p-4 space-y-3.5 pb-28">
+          <button type="button" data-action="open-food-addr" class="w-full text-left bg-white rounded-2xl p-3 border border-emerald-200 shadow-sm hover:border-emerald-400 transition flex items-start gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 text-base">📍</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Alamat Pengantaran • ${km.toFixed(1)} km</p>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">Ubah Titik</span>
+              </div>
+              <p class="text-xs font-extrabold text-slate-900 truncate mt-0.5">${a.label}</p>
+              <p class="text-[11px] text-slate-500 truncate">${a.detail || 'Ketuk untuk tambah detail lantai/kamar/patokan & pin peta'}</p>
+            </div>
+          </button>
+
+          <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 p-3.5 text-white shadow-sm flex items-center justify-between gap-3">
+            <div class="space-y-1 min-w-0">
+              <span class="inline-block px-2 py-0.5 rounded-full bg-white/20 text-[9px] font-bold uppercase tracking-wide">Promo Mahasiswa</span>
+              <h2 class="text-sm font-black leading-tight">Jajan Kantin Hemat &amp; Cepat</h2>
+              <p class="text-[11px] text-emerald-100">Ongkir mulai ${rp(3000)} • Bonus <strong>+10 Coins</strong> tiap order</p>
+            </div>
+            <img src="${state.foodItems[0].img}" alt="Promo Food" class="w-16 h-16 rounded-xl object-cover border-2 border-white/40 shadow shrink-0" />
+          </div>
+
+          <div class="relative">
+            <input id="food-search" type="text" value="${state.foodSearch}" placeholder="Cari ayam geprek, kopi susu, mie ayam..." class="w-full bg-white border border-slate-200 rounded-xl pl-3.5 pr-4 py-2.5 text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
 
           <div class="flex gap-2 overflow-x-auto no-scrollbar">
             ${cats.map(c => `
-              <button data-food-cat="${c}" class="px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 border ${state.foodCategory === c ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}">${c}</button>
+              <button data-food-cat="${c}" class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 border transition ${state.foodCategory === c ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-600 border-slate-200'}">${c}</button>
             `).join('')}
           </div>
 
-          <div class="space-y-2.5">
+          <div class="flex items-center justify-between pt-0.5">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Rekomendasi Kantin (${items.length})</h3>
+            <span class="text-[10px] font-semibold text-slate-400">Siap antar 15–25 mnt</span>
+          </div>
+
+          <div class="space-y-3">
             ${items.map(it => {
               const qty = state.foodCart[it.id] || 0;
               return `
-                <div class="bg-white rounded-2xl p-3.5 border border-slate-200 flex items-center justify-between gap-3">
-                  <div class="w-16 h-16 rounded-xl bg-orange-50 overflow-hidden shrink-0 border border-slate-100 shadow-sm">
+                <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm flex gap-3 hover:border-emerald-200 transition">
+                  <div class="relative w-24 h-24 rounded-xl bg-orange-50 overflow-hidden shrink-0 border border-slate-100">
                     <img src="${it.img}" alt="${it.name}" class="w-full h-full object-cover" />
+                    ${it.tag ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[9px] font-bold backdrop-blur">${it.tag}</span>` : ''}
                   </div>
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <h3 class="text-sm font-bold text-slate-900 truncate">${it.name}</h3>
+                  <div class="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                    <div>
+                      <h3 class="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2">${it.name}</h3>
+                      <p class="text-[11px] text-slate-500 mt-0.5 truncate">${it.stall}</p>
+                      <div class="flex items-center gap-2 mt-1 text-[10px] font-semibold text-slate-500">
+                        <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold">⭐ ${it.rating}</span>
+                        <span>• 10–15 mnt</span>
+                      </div>
                     </div>
-                    <p class="text-[11px] text-slate-500">${it.stall} • ⭐ ${it.rating}</p>
-                    <p class="text-sm font-extrabold text-emerald-700 mt-0.5">${rp(it.price)}</p>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    ${qty > 0 ? `
-                      <button data-food-dec="${it.id}" class="w-7 h-7 rounded-lg bg-slate-100 font-bold text-slate-700">-</button>
-                      <span class="text-xs font-bold w-4 text-center">${qty}</span>
-                    ` : ''}
-                    <button data-food-inc="${it.id}" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ Tambah</button>
+                    <div class="flex items-center justify-between gap-2 mt-1.5">
+                      <p class="text-sm font-black text-emerald-700">${rp(it.price)}</p>
+                      <div class="flex items-center gap-1.5">
+                        ${qty > 0 ? `
+                          <button data-food-dec="${it.id}" class="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-200 font-black text-emerald-700">-</button>
+                          <span class="text-xs font-extrabold w-4 text-center">${qty}</span>
+                          <button data-food-inc="${it.id}" class="w-7 h-7 rounded-lg bg-emerald-600 text-white font-black">+</button>
+                        ` : `
+                          <button data-food-inc="${it.id}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">+ Tambah</button>
+                        `}
+                      </div>
+                    </div>
                   </div>
                 </div>
               `;
@@ -1637,10 +1890,15 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
           </div>
 
           ${totalQty > 0 ? `
-            <button data-checkout-food="${totalPrice}" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-between shadow-lg">
-              <span class="text-xs font-bold">${totalQty} Item • Antar ke ${state.foodDrop}</span>
-              <span class="text-sm font-extrabold">Pesan • ${rp(totalPrice)} →</span>
-            </button>
+            <div class="fixed bottom-20 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[400px] z-40">
+              <button data-open-food-checkout="1" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-between shadow-xl ring-4 ring-white/70">
+                <div class="text-left">
+                  <p class="text-xs font-extrabold">${totalQty} Item • Ongkir ${rp(delivFee)}</p>
+                  <p class="text-[10px] text-emerald-100 truncate max-w-[200px]">📍 ${a.label}</p>
+                </div>
+                <span class="text-sm font-black">Pesan • ${rp(totalPrice + delivFee + 1000)} →</span>
+              </button>
+            </div>
           ` : ''}
         </div>
       `;
@@ -2994,10 +3252,71 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
       if (t.dataset.foodCat) { state.foodCategory = t.dataset.foodCat; render(); return; }
       if (t.dataset.foodInc) { const id = t.dataset.foodInc; state.foodCart[id] = (state.foodCart[id] || 0) + 1; render(); return; }
       if (t.dataset.foodDec) { const id = t.dataset.foodDec; state.foodCart[id] = Math.max(0, (state.foodCart[id] || 0) - 1); render(); return; }
-      if (t.dataset.checkoutFood) {
-        const total = Number(t.dataset.checkoutFood);
+      if (t.dataset.action === 'open-food-addr') { openFoodAddressModal(); return; }
+      if (t.dataset.action === 'food-use-gps') {
+        if (!navigator.geolocation) { showToast('GPS tidak didukung browser ini.'); return; }
+        showToast('Mengambil lokasi GPS pelanggan...');
+        navigator.geolocation.getCurrentPosition(pos => {
+          const la = Number(pos.coords.latitude.toFixed(5));
+          const ln = Number(pos.coords.longitude.toFixed(5));
+          const hidLat = document.getElementById('food-addr-lat');
+          const hidLng = document.getElementById('food-addr-lng');
+          const coordEl = document.getElementById('food-addr-coord-badge');
+          const searchEl = document.getElementById('food-addr-search');
+          if (hidLat) hidLat.value = la;
+          if (hidLng) hidLng.value = ln;
+          if (coordEl) coordEl.textContent = `${la}, ${ln}`;
+          if (searchEl && !searchEl.value.trim()) searchEl.value = `Titik GPS (${la}, ${ln})`;
+          if (_foodMap && _foodMarker) { _foodMarker.setLatLng([la, ln]); _foodMap.setView([la, ln], 17); }
+          showToast('Pin GPS berhasil dikunci!');
+        }, () => showToast('Izinkan akses lokasi atau geser pin secara manual.'));
+        return;
+      }
+      if (t.dataset.pickFoodAddr) {
+        const [nm, la, ln] = t.dataset.pickFoodAddr.split('|');
+        const lat = Number(la), lng = Number(ln);
+        const searchEl = document.getElementById('food-addr-search');
+        const hidLat = document.getElementById('food-addr-lat');
+        const hidLng = document.getElementById('food-addr-lng');
+        const coordEl = document.getElementById('food-addr-coord-badge');
+        if (searchEl) searchEl.value = nm;
+        if (hidLat) hidLat.value = lat;
+        if (hidLng) hidLng.value = lng;
+        if (coordEl) coordEl.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        if (_foodMap && _foodMarker) { _foodMarker.setLatLng([lat, lng]); _foodMap.setView([lat, lng], 17); }
+        state.foodAddrResults = [];
+        renderFoodAddrResultsInModal();
+        return;
+      }
+      if (t.dataset.action === 'save-food-addr') {
+        const lbl = document.getElementById('food-addr-search')?.value.trim() || state.foodAddress.label;
+        const det = document.getElementById('food-addr-detail')?.value.trim() || '';
+        const cNote = document.getElementById('food-addr-courier')?.value.trim() || '';
+        const lat = Number(document.getElementById('food-addr-lat')?.value || state.foodAddress.lat);
+        const lng = Number(document.getElementById('food-addr-lng')?.value || state.foodAddress.lng);
+        state.foodAddress = { label: lbl, detail: det, courierNote: cNote, lat, lng };
+        saveFoodAddress();
+        closeModal();
+        showToast('Alamat pengantaran kustom disimpan!');
+        render();
+        return;
+      }
+      if (t.dataset.openFoodCheckout) { openFoodCheckoutModal(); return; }
+      if (t.dataset.confirmFoodOrder) {
+        const total = Number(t.dataset.confirmFoodOrder);
+        const noteEl = document.getElementById('food-order-note');
+        if (noteEl) state.foodNote = noteEl.value.trim();
+        const itemSummary = Object.entries(state.foodCart).filter(([, q]) => q > 0).map(([fid, q]) => {
+          const it = state.foodItems.find(x => x.id === fid);
+          return it ? `${q}x ${it.name}` : '';
+        }).filter(Boolean).join(', ');
+        const a = state.foodAddress;
+        const fullAddr = [a.label, a.detail, a.courierNote ? `(Kurir: ${a.courierNote})` : ''].filter(Boolean).join(' • ');
+        const subtitle = `Antar ke ${fullAddr}${state.foodNote ? ' | Catatan: ' + state.foodNote : ''} [${Number(a.lat).toFixed(4)},${Number(a.lng).toFixed(4)}]`;
         state.foodCart = {};
-        placeOrder({ service: 'Food', icon: 'utensils', title: 'Pesanan Kantin Kampus', subtitle: `Antar ke ${state.foodDrop}`, price: total, statusLabel: 'Sedang disiapkan penjual' });
+        state.foodNote = '';
+        closeModal();
+        placeOrder({ service: 'Food', icon: 'utensils', title: itemSummary || 'Pesanan Kantin Kampus', subtitle, price: total, statusLabel: 'Sedang disiapkan penjual' });
         return;
       }
       if (t.dataset.jastipTab) { state.jastipTab = t.dataset.jastipTab; render(); return; }
@@ -3572,6 +3891,7 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
       if (e.target.id === 'geo-pickup-input') { state.rideFrom = e.target.value; searchNominatim(e.target.value, 'pickup'); }
       if (e.target.id === 'geo-dropoff-input') { state.rideTo = e.target.value; searchNominatim(e.target.value, 'dropoff'); }
       if (e.target.id === 'saved-addr-search') { state.addrSearchQuery = e.target.value; searchNominatim(e.target.value, 'saved-addr'); }
+      if (e.target.id === 'food-addr-search') { searchNominatim(e.target.value, 'food-addr'); }
       if (e.target.id === 'jastip-tip-range') { state.jastipTip = Number(e.target.value); render(); }
       if (e.target.id === 'laundry-kg-range') { state.laundryKg = Number(e.target.value); render(); }
     });
