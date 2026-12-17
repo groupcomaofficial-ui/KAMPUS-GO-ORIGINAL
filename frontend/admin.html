@@ -33,14 +33,14 @@
               <span id="live-time">Live</span>
             </span>
           </div>
-          <p class="text-[11px] text-slate-400">Pusat Kendali Transaksi, Saldo CPay, Mitra, Akun &amp; Teks Online</p>
+          <p class="text-[11px] text-slate-400">Pusat Kendali Transaksi, Saldo XPay, Mitra, Akun &amp; Teks Online</p>
         </div>
       </div>
 
       <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
         <div class="flex bg-slate-900 border border-slate-800 p-1 rounded-xl gap-1">
           <button data-tab="orders" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Transaksi</button>
-          <button data-tab="wallets" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Saldo CPay</button>
+          <button data-tab="wallets" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Saldo XPay</button>
           <button data-tab="partners" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Mitra</button>
           <button data-tab="users" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Biodata Akun</button>
           <button data-tab="settings" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap">Teks Online</button>
@@ -84,15 +84,15 @@
       lastSync: new Date().toLocaleTimeString('id-ID'),
 
       settings: {
-        promoText: 'Cerita 2026 kamu bareng KampusGo',
-        announcementText: 'Promo 50% Nebeng & Kantin UI Aktif Hari Ini!',
+        promoText: 'Hai ! Sobat Xampus, Jelajahi kami yuk !',
+        announcementText: 'Xampus Top Solusi • Promo Nebeng & Kantin Aktif!',
         heroBadge: 'Super Star',
         rideRatePerKm: 2500,
         carRatePerKm: 4500
       },
 
       wallets: [
-        { userId: DEMO_USER_ID, name: 'Andi Wijaya', nim: '2306218940', balance: 150000, points: 1240 }
+        { userId: DEMO_USER_ID, name: 'Andi Wijaya', nim: '2306218940', balance: 0, points: 0 }
       ],
 
       users: [
@@ -277,7 +277,7 @@
             <p class="text-[11px] text-slate-500 mt-1">Menunggu verifikasi admin</p>
           </div>
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
-            <p class="text-[11px] font-semibold text-slate-400 uppercase">Total Saldo CPay</p>
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Total Saldo XPay</p>
             <p class="text-xl font-extrabold text-sky-700 mt-1">${rp(totalSaldo)}</p>
             <p class="text-[11px] text-slate-500 mt-1">${state.wallets.length} dompet aktif</p>
           </div>
@@ -367,8 +367,8 @@
         <div class="grid md:grid-cols-2 gap-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
             <div>
-              <h2 class="text-sm font-bold text-slate-900">Kelola Saldo CPay Pengguna</h2>
-              <p class="text-[11px] text-slate-500">Tambah atau kurangi saldo CPay pengguna secara langsung dan realtime</p>
+              <h2 class="text-sm font-bold text-slate-900">Kelola Saldo XPay Pengguna</h2>
+              <p class="text-[11px] text-slate-500">Tambah atau kurangi saldo XPay pengguna secara langsung dan realtime</p>
             </div>
             <div>
               <label class="text-[11px] font-bold text-slate-600">Pilih Akun Pengguna</label>
@@ -397,13 +397,13 @@
           </div>
 
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <h2 class="text-sm font-bold text-slate-900">Daftar Dompet CPay Aktif</h2>
+            <h2 class="text-sm font-bold text-slate-900">Daftar Dompet XPay Aktif</h2>
             <div class="space-y-2.5">
               ${state.wallets.map(w => `
                 <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
                   <div>
                     <p class="text-sm font-bold text-slate-900">${w.name}</p>
-                    <p class="text-[11px] text-slate-500">NIM ${w.nim} • ${w.points.toLocaleString('id-ID')} Poin</p>
+                    <p class="text-[11px] text-slate-500">NIM ${w.nim} • ${w.points.toLocaleString('id-ID')} Coins</p>
                   </div>
                   <p class="text-base font-extrabold text-emerald-700">${rp(w.balance)}</p>
                 </div>
