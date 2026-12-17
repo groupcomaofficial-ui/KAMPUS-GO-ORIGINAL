@@ -107,12 +107,49 @@
 
   <script>
     const API_BASE = '/api';
-    const DEFAULT_UID = '11111111-1111-1111-1111-111111111111';
+    function getLocalDeviceUid() {
+      try { return localStorage.getItem('xampus_user_id') || '11111111-1111-1111-1111-111111111111'; }
+      catch (_) { return '11111111-1111-1111-1111-111111111111'; }
+    }
+    const DEFAULT_UID = getLocalDeviceUid();
     let _revChart = null;
+    let _lastDataSig = '';
     let _adminBc = null;
     try {
-      if (typeof BroadcastChannel !== 'undefined') _adminBc = new BroadcastChannel('kampusgo_admin_sync');
+      if (typeof BroadcastChannel !== 'undefined') {
+        _adminBc = new BroadcastChannel('kampusgo_admin_sync');
+        _adminBc.onmessage = (ev) => {
+          const { type, payload } = ev.data || {};
+          if (type === 'settings' && payload) {
+            state.settings = { ...state.settings, ...payload };
+            pushLog('Pengaturan aplikasi diperbarui', 'sky');
+          } else if (type === 'user' && payload) {
+            loadMirror();
+            pushLog(`Profil pengguna ${payload.name || ''} diperbarui`, 'sky');
+          } else if (type === 'orders') {
+            loadMirror();
+            pushLog('Perubahan pesanan diterima realtime', 'emerald');
+            syncBackend(true);
+          } else if (type === 'wallet') {
+            loadMirror();
+            pushLog('Perubahan saldo XPay terdeteksi', 'emerald');
+            syncBackend(true);
+          } else if (type === 'partners') {
+            loadMirror();
+            pushLog('Perubahan data mitra terdeteksi', 'amber');
+            syncBackend(true);
+          }
+          if (!isUiBusy()) render();
+        };
+      }
     } catch (_) {}
+    window.addEventListener('storage', (ev) => {
+      if (!ev.key) return;
+      if (['kampusgo_orders', 'kampusgo_transactions', 'kampusgo_user', 'kampusgo_mitra', 'kampusgo_settings', 'kampusgo_biodata_req', 'xampus_user_id', 'xampus_wallet_sync'].includes(ev.key)) {
+        loadMirror();
+        if (!isUiBusy()) render();
+      }
+    });
 
     const state = {
       activeTab: 'overview',
@@ -199,13 +236,124 @@
 
     function loadMirror() {
       try {
+        const activeUid = getLocalDeviceUid();
         const sRaw = localStorage.getItem('kampusgo_settings');
         if (sRaw) state.settings = { ...state.settings, ...JSON.parse(sRaw) };
+
         const uRaw = localStorage.getItem('kampusgo_user');
         if (uRaw) {
           const u = JSON.parse(uRaw);
-          if (u && u.name) state.users[0] = { ...state.users[0], ...u };
+          if (u && u.name) {
+            const idx = state.users.findIndex(x => x.id === activeUid || x.id === DEFAULT_UID);
+            const merged = {
+              id: activeUid,
+              name: u.name,
+              nim: u.nim || '-',
+              univ: u.univ || 'Kampus',
+              faculty: u.faculty || '-',
+              phone: u.phone || '-',
+              status: u.accountStatus || u.status || 'Aktif',
+              biodataLocked: u.biodataLocked !== undefined ? u.biodataLocked : true
+            };
+            if (idx >= 0) state.users[idx] = { ...state.users[idx], ...merged };
+            else state.users.unshift(merged);
+
+            const wIdx = state.wallets.findIndex(x => x.userId === activeUid || x.userId === DEFAULT_UID);
+            if (wIdx >= 0) {
+              state.wallets[wIdx].userId = activeUid;
+              state.wallets[wIdx].name = u.name;
+              state.wallets[wIdx].nim = u.nim || state.wallets[wIdx].nim;
+            }
+          }
         }
+
+        const oRaw = localStorage.getItem('kampusgo_orders');
+        if (oRaw && !state.syncOnline) {
+          const parsedO = JSON.parse(oRaw);
+          if (Array.isArray(parsedO) && parsedO.length > 0) {
+            state.orders = parsedO.map(o => ({
+              id: o.id,
+              dbId: o.dbId || o.id,
+              customer: state.users[0]?.name || 'Pengguna Lokal',
+              feature: (o.service || 'order').toLowerCase().replace(/\s+/g, '_'),
+              route: `${o.title || '-'} • ${o.subtitle || '-'}`,
+              total: Number(o.price || 0),
+              status: o.status === 'riwayat' ? 'completed' : (o.status === 'dibatalkan' ? 'cancelled' : 'in_progress'),
+              time: o.time || 'Baru saja'
+            }));
+          }
+        }
+
+        const mRaw = localStorage.getItem('kampusgo_mitra');
+        if (mRaw && !state.syncOnline) {
+          const m = JSON.parse(mRaw);
+          if (m && m.status && m.status !== 'none') {
+            const localMitraId = 'MIT-LOCAL-' + activeUid.slice(0, 6);
+            const exists = state.partners.findIndex(p => String(p.id).startsWith('MIT-LOCAL-'));
+            const mapped = {
+              id: localMitraId,
+              name: state.users[0]?.name || 'Mitra Lokal',
+              nim: state.users[0]?.nim || '-',
+              service: m.service || 'Mitra Xampus',
+              detail: m.detail || '-',
+              plate: m.application?.plate || '-',
+              status: m.status === 'verified' ? 'approved' : m.status
+            };
+            if (exists >= 0) state.partners[exists] = mapped;
+            else state.partners.unshift(mapped);
+          }
+        }
+
+        const wSyncRaw = localStorage.getItem('xampus_wallet_sync');
+        if (wSyncRaw && !state.syncOnline) {
+          const ws = JSON.parse(wSyncRaw);
+          if (ws && ws.userId) {
+            const wi = state.wallets.findIndex(x => x.userId === ws.userId);
+            if (wi >= 0) {
+              if (ws.balance !== undefined) state.wallets[wi].balance = Number(ws.balance);
+              if (ws.points !== undefined) state.wallets[wi].points = Number(ws.points);
+            } else {
+              state.wallets.unshift({
+                userId: ws.userId,
+                name: state.users[0]?.name || 'Pengguna Lokal',
+                nim: state.users[0]?.nim || '-',
+                balance: Number(ws.balance || 0),
+                points: Number(ws.points || 0),
+                status: 'Aktif'
+              });
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    function updateSyncBadge(online) {
+      const lc = document.getElementById('live-clock');
+      if (lc) {
+        lc.textContent = online ? `Online • ${state.lastSync}` : `Mode Lokal • ${nowStr()}`;
+        lc.classList.toggle('text-emerald-700', online);
+        lc.classList.toggle('text-amber-700', !online);
+      }
+      const st = document.getElementById('sidebar-sync-time');
+      if (st) st.textContent = online ? `Terhubung API • ${state.lastSync}` : `Offline / Pratinjau • ${nowStr()}`;
+    }
+
+    function persistLocalOrdersMirror() {
+      try {
+        const mapped = state.orders.map(o => ({
+          id: o.id,
+          dbId: o.dbId,
+          service: o.feature.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+          icon: 'receipt',
+          title: (o.route.split('→')[0] || o.route).trim(),
+          subtitle: (o.route.split('→')[1] || 'XPay').trim(),
+          price: Number(o.total || 0),
+          status: o.status === 'completed' ? 'riwayat' : (o.status === 'cancelled' ? 'dibatalkan' : 'proses'),
+          step: o.status === 'completed' ? 3 : 1,
+          steps: ['Pesanan Diterima', 'Mitra Menuju Lokasi', 'Selesai'],
+          time: o.time || nowStr()
+        }));
+        localStorage.setItem('kampusgo_orders', JSON.stringify(mapped));
       } catch (_) {}
     }
 
@@ -214,30 +362,33 @@
         const [ordRes, patRes, walRes, setRes] = await Promise.all([
           fetch(`${API_BASE}/orders`),
           fetch(`${API_BASE}/partners`),
-          fetch(`${API_BASE}/admin/wallets`).catch(() => null),
-          fetch(`${API_BASE}/admin/settings`).catch(() => null)
+          fetch(`${API_BASE}/admin/wallets`),
+          fetch(`${API_BASE}/admin/settings`)
         ]);
+        const anyOk = (ordRes && ordRes.ok) || (patRes && patRes.ok) || (walRes && walRes.ok) || (setRes && setRes.ok);
+        if (!anyOk) throw new Error('API unreachable');
+
         state.syncOnline = true;
         state.lastSync = nowStr();
 
         if (ordRes && ordRes.ok) {
           const rows = await ordRes.json();
-          if (Array.isArray(rows) && rows.length) {
+          if (Array.isArray(rows)) {
             state.orders = rows.map(r => ({
               id: r.order_code || r.id,
               dbId: r.id,
-              customer: r.customer_id ? String(r.customer_id).slice(0, 8) : 'Pengguna',
+              customer: r.customer_name || (r.customer_id ? String(r.customer_id).slice(0, 8) : 'Pengguna'),
               feature: r.feature_type || 'order',
               route: `${r.pickup_location || '-'} → ${r.dropoff_location || '-'}`,
               total: Number(r.total_price || 0),
               status: r.status || 'in_progress',
-              time: new Date(r.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+              time: r.created_at ? new Date(r.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'
             }));
           }
         }
         if (patRes && patRes.ok) {
           const rows = await patRes.json();
-          if (Array.isArray(rows) && rows.length) {
+          if (Array.isArray(rows)) {
             state.partners = rows.map(p => ({
               id: p.id,
               name: p.full_name || 'Mitra Xampus',
@@ -251,7 +402,7 @@
         }
         if (walRes && walRes.ok) {
           const rows = await walRes.json();
-          if (Array.isArray(rows) && rows.length) {
+          if (Array.isArray(rows)) {
             state.wallets = rows.map(w => ({
               userId: w.user_id,
               name: w.full_name || 'Pengguna Xampus',
@@ -260,22 +411,46 @@
               points: Number(w.points || 0),
               status: 'Aktif'
             }));
+            // Also sync real users list for Kontrol Akun tab
+            const prevMap = new Map(state.users.map(u => [u.id, u]));
+            state.users = rows.map(w => {
+              const prev = prevMap.get(w.user_id);
+              return {
+                id: w.user_id,
+                name: w.full_name || prev?.name || 'Pengguna Xampus',
+                nim: w.nim || prev?.nim || '-',
+                univ: w.university || prev?.univ || 'Kampus',
+                faculty: prev?.faculty || '-',
+                phone: w.phone || prev?.phone || '-',
+                status: prev?.status || 'Aktif',
+                biodataLocked: prev?.biodataLocked !== undefined ? prev.biodataLocked : true
+              };
+            });
           }
         }
         if (setRes && setRes.ok) {
           const sData = await setRes.json();
-          if (sData && sData.promoText) state.settings = { ...state.settings, ...sData };
+          if (sData && sData.promoText) {
+            state.settings = { ...state.settings, ...sData };
+            try { localStorage.setItem('kampusgo_settings', JSON.stringify(state.settings)); } catch (_) {}
+          }
         }
 
-        const lc = document.getElementById('live-clock');
-        if (lc) lc.textContent = `Live • ${state.lastSync}`;
-        const st = document.getElementById('sidebar-sync-time');
-        if (st) st.textContent = `Terakhir sync: ${state.lastSync}`;
-        if (force && !isUiBusy()) render();
+        updateSyncBadge(true);
+        const newSig = JSON.stringify({
+          o: state.orders.map(x => `${x.id}:${x.status}:${x.total}`),
+          w: state.wallets.map(x => `${x.userId}:${x.balance}:${x.points}`),
+          p: state.partners.map(x => `${x.id}:${x.status}`),
+          s: `${state.settings.promoText}|${state.settings.rideRatePerKm}|${state.settings.carRatePerKm}`
+        });
+        if ((force || newSig !== _lastDataSig) && !isUiBusy()) {
+          _lastDataSig = newSig;
+          render();
+        }
       } catch (_) {
         state.syncOnline = false;
-        const lc = document.getElementById('live-clock');
-        if (lc) lc.textContent = `Pratinjau • ${nowStr()}`;
+        loadMirror();
+        updateSyncBadge(false);
       }
     }
 
@@ -648,6 +823,7 @@
         if (o) { o.status = newStatus; pushLog(`Order ${o.id} diubah menjadi ${newStatus === 'completed' ? 'Disetujui' : 'Dibatalkan'}`, newStatus === 'completed' ? 'emerald' : 'amber'); }
         render();
         try { await fetch(`${API_BASE}/orders/${id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: newStatus }) }); } catch (_) {}
+        persistLocalOrdersMirror();
         broadcast('orders', { id, status: newStatus });
         showToast(newStatus === 'completed' ? 'Transaksi disetujui!' : 'Transaksi dibatalkan.');
         return;
@@ -658,6 +834,7 @@
         pushLog(`Transaksi ${id} dihapus permanen oleh Operator`, 'rose');
         render();
         try { await fetch(`${API_BASE}/orders/${id}`, { method: 'DELETE' }); } catch (_) {}
+        persistLocalOrdersMirror();
         broadcast('orders', { id, deleted: true });
         showToast('Transaksi dihapus permanen.');
         return;
@@ -692,7 +869,8 @@
         if (w) { w.balance = Math.max(0, w.balance + delta); pushLog(`${mode === 'add' ? 'Tambah' : 'Kurangi'} saldo ${w.name} ${rp(amt)} (${note})`, mode === 'add' ? 'emerald' : 'rose'); }
         render();
         try { await fetch(`${API_BASE}/admin/wallet/adjust`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId, delta, note }) }); } catch (_) {}
-        broadcast('wallet', { userId, delta });
+        try { const nw = state.wallets.find(x => x.userId === userId); if (nw) localStorage.setItem('xampus_wallet_sync', JSON.stringify({ userId, balance: nw.balance, points: nw.points, ts: Date.now() })); } catch (_) {}
+        broadcast('wallet', { userId, delta, newBalance: w ? w.balance : undefined, note });
         showToast(`Saldo berhasil di${mode === 'add' ? 'tambahkan' : 'kurangi'} ${rp(amt)}!`);
         return;
       }
@@ -725,19 +903,20 @@
         pushLog(`Biodata akun ${u.name} diperbarui Operator`, 'sky');
         try { await fetch(`${API_BASE}/admin/users/${u.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(u) }); } catch (_) {}
         closeModal();
-        broadcast('user', u);
+        if (u.id === getLocalDeviceUid()) { try { localStorage.setItem('kampusgo_user', JSON.stringify({ ...u, accountStatus: u.status })); } catch (_) {} }
+        broadcast('user', { ...u, accountStatus: u.status });
         showToast('Biodata diperbarui!');
         render();
         return;
       }
       if (t.dataset.toggleLock !== undefined) {
         const u = state.users[Number(t.dataset.toggleLock)];
-        if (u) { u.biodataLocked = !u.biodataLocked; pushLog(`Kunci biodata ${u.name}: ${u.biodataLocked ? 'Terkunci' : 'Dibuka'}`, 'sky'); render(); }
+        if (u) { u.biodataLocked = !u.biodataLocked; pushLog(`Kunci biodata ${u.name}: ${u.biodataLocked ? 'Terkunci' : 'Dibuka'}`, 'sky'); if (u.id === getLocalDeviceUid()) { try { localStorage.setItem('kampusgo_user', JSON.stringify({ ...u, accountStatus: u.status })); } catch (_) {} } broadcast('user', { ...u, accountStatus: u.status }); render(); }
         return;
       }
       if (t.dataset.toggleSuspend !== undefined) {
         const u = state.users[Number(t.dataset.toggleSuspend)];
-        if (u) { u.status = u.status === 'Aktif' ? 'Ditangguhkan' : 'Aktif'; pushLog(`Status akun ${u.name} diubah ke ${u.status}`, u.status === 'Aktif' ? 'emerald' : 'rose'); render(); }
+        if (u) { u.status = u.status === 'Aktif' ? 'Ditangguhkan' : 'Aktif'; pushLog(`Status akun ${u.name} diubah ke ${u.status}`, u.status === 'Aktif' ? 'emerald' : 'rose'); if (u.id === getLocalDeviceUid()) { try { localStorage.setItem('kampusgo_user', JSON.stringify({ ...u, accountStatus: u.status })); } catch (_) {} } broadcast('user', { ...u, accountStatus: u.status }); render(); }
         return;
       }
       if (t.dataset.verifyPartner) {
@@ -746,6 +925,7 @@
         if (p) { p.status = status; pushLog(`Mitra ${p.name} ${status === 'approved' ? 'disetujui' : 'ditolak'}`, status === 'approved' ? 'emerald' : 'rose'); }
         render();
         try { await fetch(`${API_BASE}/partners/${id}/verify`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) }); } catch (_) {}
+        if (String(id).startsWith('MIT-LOCAL-')) { try { const m = JSON.parse(localStorage.getItem('kampusgo_mitra') || '{}'); m.status = status; localStorage.setItem('kampusgo_mitra', JSON.stringify(m)); } catch (_) {} }
         broadcast('partners', { id, status });
         showToast(`Mitra ${status === 'approved' ? 'disetujui' : 'ditolak'}!`);
         return;

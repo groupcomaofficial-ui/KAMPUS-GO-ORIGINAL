@@ -122,6 +122,8 @@
       try {
         localStorage.setItem('kampusgo_orders', JSON.stringify(state.orders));
         localStorage.setItem('kampusgo_transactions', JSON.stringify(state.transactions));
+        localStorage.setItem('xampus_wallet_sync', JSON.stringify({ userId: DEMO_USER_ID, balance: state.saldo, points: state.poin, ts: Date.now() }));
+        if (_adminSyncBc) _adminSyncBc.postMessage({ type: 'orders', payload: { userId: DEMO_USER_ID } });
       } catch (_) {}
     }
 
@@ -347,14 +349,51 @@
           } else if (type === 'user' && payload) {
             state.user = { ...state.user, ...payload };
             safeRealtimeRender();
-          } else if (type === 'wallet' || type === 'orders' || type === 'partners') {
+          } else if (type === 'wallet') {
+            if (payload && (!payload.userId || payload.userId === DEMO_USER_ID)) {
+              if (payload.newBalance !== undefined) {
+                state.saldo = Number(payload.newBalance);
+                safeRealtimeRender();
+              } else if (payload.delta) {
+                state.saldo = Math.max(0, Number(state.saldo || 0) + Number(payload.delta));
+                safeRealtimeRender();
+              }
+            }
             syncBackendWallet();
+          } else if (type === 'orders') {
+            loadActivityLocally();
+            safeRealtimeRender();
             syncBackendOrders(true);
+          } else if (type === 'partners') {
+            loadSavedUser();
+            safeRealtimeRender();
             syncBackendPartners();
           }
         };
       }
     } catch (_) {}
+
+    window.addEventListener('storage', (ev) => {
+      if (!ev.key) return;
+      if (ev.key === 'kampusgo_settings' && ev.newValue) {
+        try { state.appSettings = { ...state.appSettings, ...JSON.parse(ev.newValue) }; safeRealtimeRender(); } catch (_) {}
+      } else if (ev.key === 'kampusgo_orders' && ev.newValue) {
+        loadActivityLocally(); safeRealtimeRender();
+      } else if (ev.key === 'kampusgo_user' && ev.newValue) {
+        loadSavedUser(); safeRealtimeRender();
+      } else if (ev.key === 'kampusgo_mitra' && ev.newValue) {
+        loadSavedUser(); safeRealtimeRender();
+      } else if (ev.key === 'xampus_wallet_sync' && ev.newValue) {
+        try {
+          const ws = JSON.parse(ev.newValue);
+          if (ws && ws.userId === DEMO_USER_ID && ws.balance !== undefined) {
+            state.saldo = Number(ws.balance);
+            if (ws.points !== undefined) state.poin = Number(ws.points);
+            safeRealtimeRender();
+          }
+        } catch (_) {}
+      }
+    });
 
     async function syncBackendSettings() {
       try {
