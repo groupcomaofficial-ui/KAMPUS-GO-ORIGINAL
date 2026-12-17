@@ -11,15 +11,30 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'KampusGo API', timestamp: new Date().toISOString() });
 });
 
-// 1. Dompet CPay
+// 1. Dompet XPay
+async function ensureUserWallet(userId) {
+  await db.query(
+    `INSERT INTO users (id, full_name, nim, university, phone)
+     VALUES ($1, 'Pengguna Xampus', 'NEW', 'Kampus', '-')
+     ON CONFLICT (id) DO NOTHING`,
+    [userId]
+  );
+  await db.query(
+    `INSERT INTO cpay_wallets (user_id, balance, points)
+     VALUES ($1, 0, 0)
+     ON CONFLICT (user_id) DO NOTHING`,
+    [userId]
+  );
+}
+
 app.get('/api/wallet/:userId', async (req, res) => {
   try {
+    await ensureUserWallet(req.params.userId);
     const { rows } = await db.query(
       'SELECT user_id, balance, points, updated_at FROM cpay_wallets WHERE user_id = $1',
       [req.params.userId]
     );
-    if (!rows.length) return res.status(404).json({ error: 'Dompet CPay tidak ditemukan' });
-    res.json(rows[0]);
+    res.json(rows[0] || { user_id: req.params.userId, balance: 0, points: 0 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -32,13 +47,14 @@ app.post('/api/wallet/topup', async (req, res) => {
   }
   try {
     await db.query('BEGIN');
+    await ensureUserWallet(userId);
     const walletRes = await db.query(
       'UPDATE cpay_wallets SET balance = balance + $1, updated_at = NOW() WHERE user_id = $2 RETURNING *',
       [amount, userId]
     );
     await db.query(
       'INSERT INTO cpay_transactions (wallet_user_id, tx_type, amount, description, status) VALUES ($1, $2, $3, $4, $5)',
-      [userId, 'topup', amount, 'Top Up CPay', 'success']
+      [userId, 'topup', amount, 'Top Up XPay', 'success']
     );
     await db.query('COMMIT');
     res.json(walletRes.rows[0]);
@@ -63,14 +79,14 @@ app.post('/api/orders', async (req, res) => {
   const orderCode = 'ORD-' + Math.floor(1000 + Math.random() * 9000);
   try {
     await db.query('BEGIN');
-    if (paymentMethod === 'cpay' && totalPrice > 0) {
+    if ((paymentMethod === 'cpay' || paymentMethod === 'xpay') && totalPrice > 0) {
       const w = await db.query(
         'UPDATE cpay_wallets SET balance = balance - $1, points = points + $2 WHERE user_id = $3 AND balance >= $1 RETURNING *',
-        [totalPrice, Math.max(10, Math.floor(totalPrice / 500)), customerId]
+        [totalPrice, 10, customerId]
       );
       if (!w.rows.length) {
         await db.query('ROLLBACK');
-        return res.status(400).json({ error: 'Saldo CPay tidak mencukupi' });
+        return res.status(400).json({ error: 'Saldo XPay tidak mencukupi' });
       }
       await db.query(
         'INSERT INTO cpay_transactions (wallet_user_id, tx_type, amount, reference_id, description) VALUES ($1, $2, $3, $4, $5)',
@@ -267,7 +283,7 @@ app.get('/api/admin/settings', async (req, res) => {
   try {
     await ensureSettingsTable();
     const { rows } = await db.query("SELECT value FROM app_settings WHERE key = 'global'");
-    res.json(rows[0]?.value || { promoText: 'Cerita 2026 kamu bareng KampusGo', rideRatePerKm: 2500, carRatePerKm: 4500 });
+    res.json(rows[0]?.value || { promoText: 'Hai ! Sobat Xampus, Jelajahi kami yuk !', rideRatePerKm: 2500, carRatePerKm: 4500 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
