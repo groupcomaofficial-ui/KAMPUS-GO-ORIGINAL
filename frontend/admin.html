@@ -651,9 +651,14 @@
     function renderUsersTab() {
       return `
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div>
-            <h3 class="text-sm font-bold text-slate-900">Kontrol Akun &amp; Biodata Terkunci</h3>
-            <p class="text-[11px] text-slate-500">Edit biodata pengguna, buka/tutup kunci data, atau tangguhkan akun</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Kontrol Akun &amp; Biodata Terkunci</h3>
+              <p class="text-[11px] text-slate-500">Tambahkan pengguna baru, edit biodata, buka/tutup kunci, atau tangguhkan akun</p>
+            </div>
+            <button data-action="open-add-user" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm flex items-center gap-1.5">
+              <span>+ Tambah Pengguna Baru</span>
+            </button>
           </div>
           <div class="space-y-3">
             ${state.users.map((u, idx) => `
@@ -872,6 +877,72 @@
         try { const nw = state.wallets.find(x => x.userId === userId); if (nw) localStorage.setItem('xampus_wallet_sync', JSON.stringify({ userId, balance: nw.balance, points: nw.points, ts: Date.now() })); } catch (_) {}
         broadcast('wallet', { userId, delta, newBalance: w ? w.balance : undefined, note });
         showToast(`Saldo berhasil di${mode === 'add' ? 'tambahkan' : 'kurangi'} ${rp(amt)}!`);
+        return;
+      }
+      if (t.dataset.action === 'open-add-user') {
+        openModal(`
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Tambah Pengguna Baru</h3>
+              <p class="text-[11px] text-slate-500">Akun langsung aktif untuk login di web pengguna</p>
+            </div>
+            <button data-action="close-modal" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-600">✕</button>
+          </div>
+          <div class="space-y-2.5">
+            <input id="new-u-name" type="text" placeholder="Nama Lengkap *" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5" />
+            <div class="grid grid-cols-2 gap-2">
+              <input id="new-u-email" type="email" placeholder="Email *" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5" />
+              <input id="new-u-phone" type="tel" placeholder="No. HP / WA *" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5" />
+            </div>
+            <input id="new-u-pass" type="text" value="xampus123" placeholder="Password Awal *" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5" />
+            <div class="grid grid-cols-2 gap-2">
+              <input id="new-u-nim" type="text" placeholder="NIM" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5" />
+              <input id="new-u-univ" type="text" placeholder="Universitas" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="new-u-fac" type="text" placeholder="Fakultas / Jurusan" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5" />
+              <input id="new-u-bal" type="number" min="0" value="0" placeholder="Saldo Awal XPay (Rp)" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5 font-bold" />
+            </div>
+            <button data-action="save-new-user" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">Buat Akun Pengguna Online</button>
+          </div>
+        `);
+        return;
+      }
+      if (t.dataset.action === 'save-new-user') {
+        const name = document.getElementById('new-u-name')?.value.trim();
+        const email = document.getElementById('new-u-email')?.value.trim().toLowerCase();
+        const phone = document.getElementById('new-u-phone')?.value.trim() || '-';
+        const password = document.getElementById('new-u-pass')?.value || 'xampus123';
+        const nim = document.getElementById('new-u-nim')?.value.trim() || '-';
+        const univ = document.getElementById('new-u-univ')?.value.trim() || 'Kampus';
+        const faculty = document.getElementById('new-u-fac')?.value.trim() || '-';
+        const initialBalance = Math.max(0, Number(document.getElementById('new-u-bal')?.value || 0));
+        if (!name || (!email && phone === '-')) { showToast('Nama dan email atau nomor HP wajib diisi.'); return; }
+        let newUid = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('usr-' + Date.now());
+        try {
+          const res = await fetch(`${API_BASE}/admin/users`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, email, phone, password, nim, univ, initialBalance })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.user?.id) newUid = data.user.id;
+          }
+        } catch (_) {}
+        const newUser = { id: newUid, name, email, nim, univ, faculty, phone, status: 'Aktif', biodataLocked: true };
+        state.users.unshift(newUser);
+        state.wallets.unshift({ userId: newUid, name, nim, balance: initialBalance, points: 0, status: 'Aktif' });
+        try {
+          const accs = JSON.parse(localStorage.getItem('xampus_accounts') || '[]');
+          accs.unshift({ id: newUid, name, email, phone, password, nim, univ, faculty, balance: initialBalance, points: 0, provider: 'admin', status: 'Aktif', biodataLocked: true });
+          localStorage.setItem('xampus_accounts', JSON.stringify(accs));
+        } catch (_) {}
+        pushLog(`Akun pengguna baru ditambahkan: ${name} (${email || phone})`, 'emerald');
+        broadcast('user_created', newUser);
+        closeModal();
+        showToast(`Pengguna ${name} berhasil dibuat!`);
+        render();
         return;
       }
       if (t.dataset.editUser !== undefined) {

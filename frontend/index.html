@@ -509,6 +509,12 @@
     // --- STATE ---
     const state = {
       activeTab: 'home',
+      isAuthenticated: (function(){ try { return !!localStorage.getItem('xampus_session'); } catch(_) { return false; } })(),
+      authMode: 'login',
+      authMethod: 'email',
+      authShowPass: false,
+      authError: '',
+      authLoading: false,
       user: {
         name: 'Andi Wijaya',
         nim: '2306218940',
@@ -1129,11 +1135,11 @@
       }
       _leafletMap = L.map(elId, { zoomControl: true, attributionControl: true });
       const tileUrl = state.mapStyle === 'satellite'
-        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+        ? 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}'
+        : 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
       L.tileLayer(tileUrl, {
-        attribution: 'Map &copy; Esri World 2025 / OSM',
-        maxZoom: 19
+        attribution: 'Map &copy; Google Maps',
+        maxZoom: 20
       }).addTo(_leafletMap);
 
       const rtCoords = (state.routeInfo && state.routeInfo.coords) ? state.routeInfo.coords : [state.pickupCoords, state.dropoffCoords];
@@ -1227,9 +1233,132 @@
     }
 
     // --- MAIN RENDER ---
+    function renderAuthScreen() {
+      const isLogin = state.authMode === 'login';
+      const isPhone = state.authMethod === 'phone';
+      return `
+        <div class="min-h-screen bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-700 flex flex-col justify-between p-5 text-white">
+          <div class="pt-6 pb-4 text-center space-y-2">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-white/15 backdrop-blur border border-white/30 flex items-center justify-center shadow-lg">
+              <span class="text-2xl font-black tracking-tight">X</span>
+            </div>
+            <h1 class="text-2xl font-black tracking-tight">Xampus</h1>
+            <p class="text-xs text-emerald-100 max-w-[260px] mx-auto leading-relaxed">Super-app kampus terpadu. Masuk atau buat akun untuk mulai menjelajahi layanan.</p>
+          </div>
+
+          <div class="bg-white text-slate-900 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-2xl">
+              <button type="button" data-auth-mode="login" class="py-2 rounded-xl text-xs font-extrabold transition ${isLogin ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}">Masuk</button>
+              <button type="button" data-auth-mode="register" class="py-2 rounded-xl text-xs font-extrabold transition ${!isLogin ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}">Daftar Akun</button>
+            </div>
+
+            ${state.authError ? `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold">${state.authError}</div>` : ''}
+
+            <button type="button" data-action="auth-google" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center gap-2.5 text-xs font-bold text-slate-700 shadow-sm transition">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8.7 12 .7 7.4.7 3.5 3.3 1.6 7.1l3.6 2.8C6.1 7.1 8.8 5 12 5z"/><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"/><path fill="#FBBC05" d="M5.2 14.1c-.2-.7-.4-1.4-.4-2.1s.1-1.4.4-2.1L1.6 7.1C.6 9 .1 10.9.1 12s.5 3 1.5 4.9l3.6-2.8z"/><path fill="#34A853" d="M12 23.3c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.2 0-5.9-2.1-6.8-5L1.6 16.5c1.9 3.8 5.8 6.8 10.4 6.8z"/></svg>
+              <span>${isLogin ? 'Masuk dengan Google' : 'Daftar dengan Google'}</span>
+            </button>
+
+            <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase">
+              <span class="flex-1 h-px bg-slate-200"></span>
+              <span>atau dengan ${isPhone ? 'Nomor HP' : 'Email'}</span>
+              <span class="flex-1 h-px bg-slate-200"></span>
+            </div>
+
+            <div class="flex gap-1.5">
+              <button type="button" data-auth-method="email" class="flex-1 py-1.5 rounded-lg text-[11px] font-bold border ${!isPhone ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-slate-200 text-slate-500'}">✉️ Email</button>
+              <button type="button" data-auth-method="phone" class="flex-1 py-1.5 rounded-lg text-[11px] font-bold border ${isPhone ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-slate-200 text-slate-500'}">📱 Nomor HP / WA</button>
+            </div>
+
+            <div class="space-y-2.5">
+              ${!isLogin ? `
+                <div>
+                  <label class="text-[11px] font-bold text-slate-600">Nama Lengkap</label>
+                  <input id="auth-name" type="text" placeholder="Contoh: Raka Pratama" class="w-full mt-1 text-xs border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              ` : ''}
+              <div>
+                <label class="text-[11px] font-bold text-slate-600">${isPhone ? 'Nomor HP / WhatsApp' : 'Alamat Email'}</label>
+                <input id="auth-identifier" type="${isPhone ? 'tel' : 'email'}" placeholder="${isPhone ? 'Contoh: 081234567890' : 'Contoh: kamu@kampus.ac.id'}" class="w-full mt-1 text-xs border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              ${!isLogin ? `
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="text-[11px] font-bold text-slate-600">NIM (Opsional)</label>
+                    <input id="auth-nim" type="text" placeholder="2306xxxxxx" class="w-full mt-1 text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50" />
+                  </div>
+                  <div>
+                    <label class="text-[11px] font-bold text-slate-600">Kampus</label>
+                    <input id="auth-univ" type="text" placeholder="Universitas..." class="w-full mt-1 text-xs border border-slate-200 rounded-xl px-3 py-2 bg-slate-50" />
+                  </div>
+                </div>
+              ` : ''}
+              <div>
+                <label class="text-[11px] font-bold text-slate-600">Password</label>
+                <div class="relative mt-1">
+                  <input id="auth-password" type="${state.authShowPass ? 'text' : 'password'}" placeholder="Minimal 6 karakter" class="w-full text-xs border border-slate-200 rounded-xl pl-3.5 pr-16 py-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                  <button type="button" data-action="toggle-auth-pass" class="absolute right-2.5 top-2 text-[10px] font-bold text-slate-500">${state.authShowPass ? 'Sembunyi' : 'Lihat'}</button>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" data-action="submit-auth" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-lg transition">
+              ${state.authLoading ? 'Memproses...' : (isLogin ? 'Masuk ke Xampus' : 'Buat Akun & Mulai (Rp 0)')}
+            </button>
+
+            <p class="text-[10px] text-center text-slate-400">Dengan melanjutkan, Anda menyetujui Ketentuan Layanan &amp; Kebijakan Privasi Xampus.</p>
+          </div>
+
+          <p class="text-[10px] text-center text-emerald-100/80 pt-3 pb-1">© 2026 Xampus Top Solusi • Koneksi Terenkripsi</p>
+        </div>
+      `;
+    }
+
+    function applyAuthSession(userObj, walletObj) {
+      const uid = userObj.id || DEMO_USER_ID;
+      try {
+        localStorage.setItem('xampus_user_id', uid);
+        localStorage.setItem('xampus_session', JSON.stringify({ userId: uid, email: userObj.email || '', phone: userObj.phone || '', provider: userObj.provider || 'local', loggedInAt: Date.now() }));
+        state.user = { ...state.user, name: userObj.name || state.user.name, nim: userObj.nim || state.user.nim, univ: userObj.univ || state.user.univ, phone: userObj.phone || state.user.phone, email: userObj.email || '' };
+        localStorage.setItem('kampusgo_user', JSON.stringify(state.user));
+      } catch (_) {}
+      state.saldo = Number(walletObj?.balance ?? 0);
+      state.poin = Number(walletObj?.points ?? 0);
+      state.isAuthenticated = true;
+      state.authError = '';
+      state.activeTab = 'home';
+      state.activeFeature = null;
+      try { if (_adminSyncBc) _adminSyncBc.postMessage({ type: 'user', payload: state.user }); } catch (_) {}
+      render();
+      syncBackendWallet();
+      syncBackendOrders(true);
+    }
+
+    function openGoogleAuthModal() {
+      openModal(`
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">Lanjutkan dengan Google</h3>
+            <button data-action="close-modal" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-600">✕</button>
+          </div>
+          <p class="text-[11px] text-slate-500">Masukkan akun Google Anda untuk masuk atau mendaftar otomatis di Xampus.</p>
+          <input id="google-auth-name" type="text" placeholder="Nama Lengkap Google" class="w-full text-xs border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50" />
+          <input id="google-auth-email" type="email" placeholder="nama@gmail.com" class="w-full text-xs border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50" />
+          <button type="button" data-action="submit-google-auth" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">Lanjutkan ke Xampus</button>
+        </div>
+      `);
+    }
+
     function render() {
       const main = document.getElementById('main-content');
       const nav = document.getElementById('bottom-nav');
+      if (!state.isAuthenticated) {
+        nav.classList.add('hidden');
+        main.classList.remove('pb-24', 'pb-6');
+        main.innerHTML = renderAuthScreen();
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        return;
+      }
 
       const unreadTotal = state.chats.reduce((acc, c) => acc + c.unread, 0);
       const chatBadge = document.getElementById('nav-chat-badge');
@@ -1624,9 +1753,9 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
       const lat = Number(state.foodAddress.lat || -6.3646);
       const lng = Number(state.foodAddress.lng || 106.8286);
       _foodMap = L.map(el, { zoomControl: true }).setView([lat, lng], 16);
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 19,
-        attribution: '© Esri'
+      L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+        maxZoom: 20,
+        attribution: '© Google Maps'
       }).addTo(_foodMap);
       _foodMarker = L.marker([lat, lng], { draggable: true }).addTo(_foodMap);
 
@@ -2839,7 +2968,7 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
     }
 
     // --- EVENT HANDLERS ---
-    document.addEventListener('click', (e) => {
+    document.addEventListener('click', async (e) => {
       const t = e.target.closest('button, [data-nav]');
       if (!t) {
         if (e.target.id === 'modal-backdrop') closeModal();
@@ -2907,6 +3036,94 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
           },
           () => { showToast('Izin GPS ditolak. Ketuk peta untuk menentukan titik manual.'); }
         );
+        return;
+      }
+      if (t.dataset.authMode) { state.authMode = t.dataset.authMode; state.authError = ''; render(); return; }
+      if (t.dataset.authMethod) { state.authMethod = t.dataset.authMethod; state.authError = ''; render(); return; }
+      if (t.dataset.action === 'toggle-auth-pass') { state.authShowPass = !state.authShowPass; render(); return; }
+      if (t.dataset.action === 'auth-google') { openGoogleAuthModal(); return; }
+      if (t.dataset.action === 'submit-google-auth') {
+        const gName = document.getElementById('google-auth-name')?.value.trim();
+        const gEmail = document.getElementById('google-auth-email')?.value.trim().toLowerCase();
+        if (!gEmail || !gEmail.includes('@')) { showToast('Masukkan email Google yang valid.'); return; }
+        let userObj = { id: (crypto.randomUUID ? crypto.randomUUID() : 'usr-g-' + Date.now()), name: gName || gEmail.split('@')[0], email: gEmail, phone: '-', nim: '-', univ: 'Kampus', provider: 'google' };
+        let walletObj = { balance: 0, points: 0 };
+        try {
+          const res = await fetch(`${API_BASE}/auth/google`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: gEmail, fullName: userObj.name }) });
+          if (res.ok) { const d = await res.json(); if (d.user) userObj = d.user; if (d.wallet) walletObj = d.wallet; }
+        } catch (_) {}
+        try {
+          const accs = JSON.parse(localStorage.getItem('xampus_accounts') || '[]');
+          const ex = accs.find(a => a.email === gEmail);
+          if (ex) { userObj = ex; walletObj = { balance: Number(ex.balance || 0), points: Number(ex.points || 0) }; }
+          else { accs.unshift({ ...userObj, balance: 0, points: 0 }); localStorage.setItem('xampus_accounts', JSON.stringify(accs)); }
+        } catch (_) {}
+        closeModal();
+        applyAuthSession(userObj, walletObj);
+        showToast(`Selamat datang, ${userObj.name}!`);
+        return;
+      }
+      if (t.dataset.action === 'submit-auth') {
+        const identifier = document.getElementById('auth-identifier')?.value.trim();
+        const password = document.getElementById('auth-password')?.value || '';
+        const isLogin = state.authMode === 'login';
+        if (!identifier || password.length < 6) {
+          state.authError = 'Email/nomor HP wajib diisi dan password minimal 6 karakter.';
+          render(); return;
+        }
+        if (isLogin) {
+          let userObj = null, walletObj = { balance: 0, points: 0 };
+          try {
+            const res = await fetch(`${API_BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier, password }) });
+            if (res.ok) { const d = await res.json(); userObj = d.user; walletObj = d.wallet || walletObj; }
+            else if (res.status === 401) { state.authError = 'Email/nomor HP atau password salah.'; render(); return; }
+          } catch (_) {}
+          if (!userObj) {
+            try {
+              const accs = JSON.parse(localStorage.getItem('xampus_accounts') || '[]');
+              const key = identifier.toLowerCase();
+              const found = accs.find(a => (a.email && a.email.toLowerCase() === key) || (a.phone && a.phone === identifier));
+              if (found && (!found.password || found.password === password)) {
+                userObj = found;
+                walletObj = { balance: Number(found.balance || 0), points: Number(found.points || 0) };
+              }
+            } catch (_) {}
+          }
+          if (!userObj) { state.authError = 'Akun belum terdaftar atau password salah. Silakan daftar terlebih dahulu.'; render(); return; }
+          applyAuthSession(userObj, walletObj);
+          showToast(`Berhasil masuk sebagai ${userObj.name}!`);
+        } else {
+          const fullName = document.getElementById('auth-name')?.value.trim();
+          const nim = document.getElementById('auth-nim')?.value.trim() || '-';
+          const univ = document.getElementById('auth-univ')?.value.trim() || 'Kampus';
+          if (!fullName) { state.authError = 'Nama lengkap wajib diisi.'; render(); return; }
+          const email = state.authMethod === 'email' ? identifier.toLowerCase() : null;
+          const phone = state.authMethod === 'phone' ? identifier : '-';
+          let userObj = { id: (crypto.randomUUID ? crypto.randomUUID() : 'usr-' + Date.now()), name: fullName, email, phone, nim, univ, provider: 'local' };
+          let walletObj = { balance: 0, points: 0 };
+          try {
+            const res = await fetch(`${API_BASE}/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fullName, email, phone, password, nim, univ }) });
+            if (res.ok) { const d = await res.json(); if (d.user) userObj = d.user; if (d.wallet) walletObj = d.wallet; }
+            else if (res.status === 409) { state.authError = 'Email atau nomor HP sudah terdaftar. Silakan masuk.'; render(); return; }
+          } catch (_) {}
+          try {
+            const accs = JSON.parse(localStorage.getItem('xampus_accounts') || '[]');
+            accs.unshift({ ...userObj, password, balance: 0, points: 0 });
+            localStorage.setItem('xampus_accounts', JSON.stringify(accs));
+          } catch (_) {}
+          applyAuthSession(userObj, walletObj);
+          showToast('Akun berhasil dibuat! Saldo awal Rp 0.');
+        }
+        return;
+      }
+      if (t.dataset.action === 'logout-account') {
+        try { localStorage.removeItem('xampus_session'); } catch (_) {}
+        state.isAuthenticated = false;
+        state.authMode = 'login';
+        state.activeFeature = null;
+        state.authError = '';
+        render();
+        showToast('Anda telah keluar dari akun.');
         return;
       }
       if (t.dataset.action === 'close-modal') { closeModal(); return; }
