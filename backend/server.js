@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
@@ -9,6 +10,184 @@ app.use(express.json());
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'KampusGo API', timestamp: new Date().toISOString() });
+});
+
+
+// 0. Autentikasi Pengguna (Email, Nomor HP, Google) & Tambah Pengguna oleh Admin
+function hashPwd(pwd) {
+  return crypto.createHash('sha256').update('xampus_salt_' + String(pwd || '')).digest('hex');
+}
+
+async function ensureAccountsTable() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS app_accounts (
+      id SERIAL PRIMARY KEY,
+      user_id VARCHAR(100) UNIQUE NOT NULL,
+      full_name VARCHAR(160) NOT NULL,
+      email VARCHAR(160) UNIQUE,
+      phone VARCHAR(40),
+      password_hash VARCHAR(255),
+      nim VARCHAR(64) DEFAULT '-',
+      university VARCHAR(160) DEFAULT 'Kampus',
+      provider VARCHAR(32) DEFAULT 'local',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+}
+
+app.post('/api/auth/register', async (req, res) => {
+  const { fullName, email, phone, password, nim, univ } = req.body || {};
+  if (!fullName || (!email && !phone) || !password) {
+    return res.status(400).json({ error: 'Nama, email/nomor HP, dan password wajib diisi.' });
+  }
+  const cleanEmail = email ? String(email).trim().toLowerCase() : null;
+  const cleanPhone = phone ? String(phone).trim() : null;
+  const userId = crypto.randomUUID ? crypto.randomUUID() : ('usr-' + Date.now());
+  try {
+    await ensureAccountsTable();
+    await db.query('BEGIN');
+    const existing = cleanEmail
+      ? await db.query('SELECT id FROM app_accounts WHERE email = $1', [cleanEmail])
+      : await db.query('SELECT id FROM app_accounts WHERE phone = $1', [cleanPhone]);
+    if (existing.rows.length) {
+      await db.query('ROLLBACK');
+      return res.status(409).json({ error: 'Akun dengan email/nomor HP tersebut sudah terdaftar.' });
+    }
+    await db.query(
+      `INSERT INTO users (id, full_name, nim, university, phone)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
+      [userId, fullName.trim(), nim || '-', univ || 'Kampus', cleanPhone || '-']
+    );
+    await db.query(
+      `INSERT INTO cpay_wallets (user_id, balance, points)
+       VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,
+      [userId]
+    );
+    await db.query(
+      `INSERT INTO app_accounts (user_id, full_name, email, phone, password_hash, nim, university, provider)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'local')`,
+      [userId, fullName.trim(), cleanEmail, cleanPhone, hashPwd(password), nim || '-', univ || 'Kampus']
+    );
+    await db.query('COMMIT');
+    res.status(201).json({
+      user: { id: userId, name: fullName.trim(), email: cleanEmail, phone: cleanPhone, nim: nim || '-', univ: univ || 'Kampus', provider: 'local' },
+      wallet: { balance: 0, points: 0 }
+    });
+  } catch (err) {
+    await db.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const { identifier, password } = req.body || {};
+  if (!identifier || !password) {
+    return res.status(400).json({ error: 'Email/nomor HP dan password wajib diisi.' });
+  }
+  const key = String(identifier).trim().toLowerCase();
+  try {
+    await ensureAccountsTable();
+    const { rows } = await db.query(
+      `SELECT a.*, COALESCE(w.balance, 0) AS balance, COALESCE(w.points, 0) AS points
+       FROM app_accounts a LEFT JOIN cpay_wallets w ON a.user_id = w.user_id
+       WHERE LOWER(COALESCE(a.email,'')) = $1 OR COALESCE(a.phone,'') = $2`,
+      [key, String(identifier).trim()]
+    );
+    if (!rows.length || rows[0].password_hash !== hashPwd(password)) {
+      return res.status(401).json({ error: 'Email/nomor HP atau password salah.' });
+    }
+    const u = rows[0];
+    res.json({
+      user: { id: u.user_id, name: u.full_name, email: u.email, phone: u.phone, nim: u.nim, univ: u.university, provider: u.provider },
+      wallet: { balance: Number(u.balance), points: Number(u.points) }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/google', async (req, res) => {
+  const { email, fullName } = req.body || {};
+  if (!email) return res.status(400).json({ error: 'Email akun Google wajib diisi.' });
+  const cleanEmail = String(email).trim().toLowerCase();
+  const displayName = (fullName && String(fullName).trim()) || cleanEmail.split('@')[0];
+  try {
+    await ensureAccountsTable();
+    const found = await db.query(
+      `SELECT a.*, COALESCE(w.balance, 0) AS balance, COALESCE(w.points, 0) AS points
+       FROM app_accounts a LEFT JOIN cpay_wallets w ON a.user_id = w.user_id
+       WHERE LOWER(a.email) = $1`,
+      [cleanEmail]
+    );
+    if (found.rows.length) {
+      const u = found.rows[0];
+      return res.json({
+        user: { id: u.user_id, name: u.full_name, email: u.email, phone: u.phone, nim: u.nim, univ: u.university, provider: 'google' },
+        wallet: { balance: Number(u.balance), points: Number(u.points) }
+      });
+    }
+    const userId = crypto.randomUUID ? crypto.randomUUID() : ('usr-g-' + Date.now());
+    await db.query('BEGIN');
+    await db.query(
+      `INSERT INTO users (id, full_name, nim, university, phone)
+       VALUES ($1, $2, '-', 'Kampus', '-') ON CONFLICT (id) DO NOTHING`,
+      [userId, displayName]
+    );
+    await db.query(
+      `INSERT INTO cpay_wallets (user_id, balance, points) VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,
+      [userId]
+    );
+    await db.query(
+      `INSERT INTO app_accounts (user_id, full_name, email, phone, password_hash, nim, university, provider)
+       VALUES ($1, $2, $3, '-', '', '-', 'Kampus', 'google')`,
+      [userId, displayName, cleanEmail]
+    );
+    await db.query('COMMIT');
+    res.status(201).json({
+      user: { id: userId, name: displayName, email: cleanEmail, phone: '-', nim: '-', univ: 'Kampus', provider: 'google' },
+      wallet: { balance: 0, points: 0 }
+    });
+  } catch (err) {
+    await db.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/users', async (req, res) => {
+  const { name, email, phone, password, nim, univ, initialBalance } = req.body || {};
+  if (!name || (!email && !phone)) {
+    return res.status(400).json({ error: 'Nama dan email/nomor HP wajib diisi.' });
+  }
+  const userId = crypto.randomUUID ? crypto.randomUUID() : ('usr-adm-' + Date.now());
+  const cleanEmail = email ? String(email).trim().toLowerCase() : null;
+  const cleanPhone = phone ? String(phone).trim() : '-';
+  const initBal = Math.max(0, Number(initialBalance || 0));
+  try {
+    await ensureAccountsTable();
+    await db.query('BEGIN');
+    await db.query(
+      `INSERT INTO users (id, full_name, nim, university, phone)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [userId, name.trim(), nim || '-', univ || 'Kampus', cleanPhone]
+    );
+    await db.query(
+      `INSERT INTO cpay_wallets (user_id, balance, points) VALUES ($1, $2, 0)`,
+      [userId, initBal]
+    );
+    await db.query(
+      `INSERT INTO app_accounts (user_id, full_name, email, phone, password_hash, nim, university, provider)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'admin')`,
+      [userId, name.trim(), cleanEmail, cleanPhone, hashPwd(password || 'xampus123'), nim || '-', univ || 'Kampus']
+    );
+    await db.query('COMMIT');
+    res.status(201).json({
+      user: { id: userId, name: name.trim(), email: cleanEmail, phone: cleanPhone, nim: nim || '-', univ: univ || 'Kampus', status: 'Aktif', biodataLocked: true },
+      wallet: { user_id: userId, balance: initBal, points: 0 }
+    });
+  } catch (err) {
+    await db.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // 1. Dompet XPay
