@@ -766,6 +766,78 @@
       document.getElementById('modal-backdrop').classList.add('hidden');
     }
 
+    function generateRefNumber(seed = '') {
+      const d = new Date();
+      const ymd = d.getFullYear().toString() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+      const tail = seed ? seed.replace(/[^A-Z0-9]/gi, '').slice(-6).toUpperCase() : Math.floor(100000 + Math.random() * 899999);
+      return `XP-${ymd}-${tail}`;
+    }
+
+    function openReceiptModal(rec) {
+      const nowFull = rec.dateTime || new Date().toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
+      }) + ' WIB';
+      const refNo = rec.refNo || generateRefNumber(rec.id || '');
+      const statusTxt = (rec.status || 'BERHASIL').toUpperCase();
+      const isPending = statusTxt.includes('PROSES') || statusTxt.includes('TUNGGU');
+      const badgeCls = isPending ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-emerald-100 text-emerald-700 border-emerald-200';
+      const isCredit = rec.type === 'credit';
+      const amountVal = Number(rec.amount || 0);
+      const coinsEarned = rec.coins !== undefined ? rec.coins : (isCredit ? 0 : 10);
+
+      openModal(`
+        <div id="xpay-receipt-card" class="-m-5 rounded-3xl overflow-hidden bg-white">
+          <div class="bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-600 text-white px-5 pt-5 pb-6 text-center relative">
+            <button data-action="close-modal" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center">
+              <i data-lucide="x" class="w-4 h-4 text-white"></i>
+            </button>
+            <div class="w-12 h-12 mx-auto rounded-full bg-white text-emerald-600 flex items-center justify-center shadow-lg mb-2.5">
+              <i data-lucide="${isPending ? 'clock' : 'check'}" class="w-6 h-6 stroke-[3]"></i>
+            </div>
+            <p class="text-[10px] font-bold uppercase tracking-widest text-emerald-100">XPay • Bukti Transaksi Resmi</p>
+            <h3 class="text-2xl font-black tracking-tight mt-1">${isCredit ? '+' : ''}${rp(amountVal)}</h3>
+            <span class="inline-block mt-2 px-3 py-0.5 rounded-full text-[10px] font-extrabold border ${badgeCls}">${statusTxt}</span>
+          </div>
+
+          <div class="px-5 py-4 space-y-3">
+            <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[9px] font-bold uppercase text-slate-400">No. Referensi</p>
+                <p class="text-xs font-extrabold text-slate-900 tracking-wide truncate">${refNo}</p>
+              </div>
+              <button data-copy-ref="${refNo}" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[10px] font-bold shrink-0 hover:bg-slate-100">Salin</button>
+            </div>
+
+            <div class="border-t border-dashed border-slate-200 pt-3 space-y-2 text-xs">
+              <div class="flex justify-between gap-3"><span class="text-slate-500">Kode Transaksi</span><span class="font-bold text-slate-900 text-right">${rec.id || '-'}</span></div>
+              <div class="flex justify-between gap-3"><span class="text-slate-500">Tanggal &amp; Waktu</span><span class="font-semibold text-slate-800 text-right">${nowFull}</span></div>
+              <div class="flex justify-between gap-3"><span class="text-slate-500">Jenis Layanan</span><span class="font-bold text-emerald-700 text-right">${rec.category || 'Transaksi XPay'}</span></div>
+              <div class="flex justify-between gap-3"><span class="text-slate-500">Rincian / Penerima</span><span class="font-bold text-slate-900 text-right max-w-[60%] truncate">${rec.title || '-'}</span></div>
+              <div class="flex justify-between gap-3"><span class="text-slate-500">Keterangan</span><span class="font-medium text-slate-700 text-right max-w-[60%] truncate">${rec.subtitle || '-'}</span></div>
+              <div class="flex justify-between gap-3"><span class="text-slate-500">Metode Bayar</span><span class="font-semibold text-slate-800 text-right">${rec.method || 'XPay Wallet'}</span></div>
+              <div class="flex justify-between gap-3"><span class="text-slate-500">Biaya Admin</span><span class="font-bold text-emerald-600 text-right">Rp 0 (Gratis)</span></div>
+              ${coinsEarned > 0 ? `<div class="flex justify-between gap-3"><span class="text-slate-500">Reward Transaksi</span><span class="font-extrabold text-amber-600 text-right">+${coinsEarned} Coins</span></div>` : ''}
+            </div>
+
+            <div class="border-t border-dashed border-slate-300 pt-3 flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">Total ${isCredit ? 'Masuk' : 'Pembayaran'}</span>
+              <span class="text-base font-black text-slate-900">${rp(amountVal)}</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <button data-action="print-receipt" class="py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak / Simpan
+              </button>
+              <button data-action="close-modal" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                Selesai
+              </button>
+            </div>
+            <p class="text-[9px] text-center text-slate-400 pt-1">Resi ini sah dihasilkan otomatis oleh sistem Xampus / XPay. Simpan sebagai bukti pembayaran.</p>
+          </div>
+        </div>
+      `);
+    }
+
     function placeOrder({ service, icon, title, subtitle, price, status = 'proses', statusLabel = 'Diproses', steps = ['Pesanan Diterima', 'Mitra Menuju Lokasi', 'Dalam Proses', 'Selesai'] }) {
       if (price > 0 && state.saldo < price) {
         showToast('Saldo XPay kurang! Top Up dulu ya.');
@@ -799,11 +871,22 @@
       }
       saveActivityLocally();
       apiCreateOrder({ service, title, subtitle, price });
-      showToast(`${service} berhasil dipesan!`);
+      showToast(`${service} berhasil! +10 Coins`);
       state.activeFeature = null;
       state.activeTab = 'aktivitas';
       state.aktivitasFilter = status === 'terjadwal' ? 'terjadwal' : (status === 'riwayat' ? 'riwayat' : 'proses');
       render();
+      openReceiptModal({
+        id: newOrderId,
+        type: 'debit',
+        category: service,
+        title,
+        subtitle,
+        amount: price,
+        status: statusLabel || 'Sukses',
+        method: 'XPay Wallet',
+        coins: 10
+      });
       return true;
     }
 
@@ -2028,9 +2111,12 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
                     <p class="text-[11px] text-slate-500 truncate">${tx.subtitle}</p>
                   </div>
                 </div>
-                <div class="text-right shrink-0">
+                <div class="text-right shrink-0 space-y-1">
                   <p class="text-xs font-extrabold ${tx.type === 'credit' ? 'text-emerald-600' : 'text-slate-900'}">${tx.type === 'credit' ? '+' : '-'}${rp(tx.amount)}</p>
-                  <span class="inline-block text-[10px] font-semibold ${tx.status === 'Diproses' ? 'text-amber-600' : 'text-emerald-600'}">${tx.status}</span>
+                  <div class="flex items-center justify-end gap-1.5">
+                    <span class="inline-block text-[10px] font-semibold ${tx.status === 'Diproses' ? 'text-amber-600' : 'text-emerald-600'}">${tx.status}</span>
+                    <button data-open-tx-receipt="${tx.id}" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-700 text-[9px] font-bold">Resi</button>
+                  </div>
                 </div>
               </div>
             `).join('')}
@@ -2056,7 +2142,7 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
                   ${o.status === 'proses' ? `
                     <button data-track-order="${o.id}" class="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">Lacak</button>
                     <button data-finish-order="${o.id}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Selesai</button>
-                  ` : `<span class="text-[11px] text-slate-400">${o.time}</span>`}
+                  ` : `<button data-open-ord-receipt="${o.id}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-700 text-[11px] font-bold">Lihat Resi</button><span class="text-[11px] text-slate-400 self-center">${o.time}</span>`}
                 </div>
               </div>
             </div>
@@ -2527,6 +2613,27 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
         return;
       }
       if (t.dataset.action === 'close-modal') { closeModal(); return; }
+      if (t.dataset.copyRef) {
+        const ref = t.dataset.copyRef;
+        if (navigator.clipboard) navigator.clipboard.writeText(ref).catch(() => {});
+        else { const inp = document.createElement('input'); inp.value = ref; document.body.appendChild(inp); inp.select(); document.execCommand('copy'); inp.remove(); }
+        showToast('Nomor Referensi disalin!');
+        return;
+      }
+      if (t.dataset.action === 'print-receipt') {
+        try { window.print(); } catch (_) { showToast('Gunakan screenshot untuk menyimpan resi.'); }
+        return;
+      }
+      if (t.dataset.openTxReceipt) {
+        const tx = state.transactions.find(x => x.id === t.dataset.openTxReceipt);
+        if (tx) openReceiptModal({ id: tx.id, type: tx.type, category: tx.category, title: tx.title, subtitle: tx.subtitle, amount: tx.amount, status: tx.status, method: tx.type === 'credit' ? 'Virtual Account / Bank' : 'XPay Wallet', coins: tx.type === 'credit' ? 0 : 10 });
+        return;
+      }
+      if (t.dataset.openOrdReceipt) {
+        const o = state.orders.find(x => x.id === t.dataset.openOrdReceipt);
+        if (o) openReceiptModal({ id: o.id, type: 'debit', category: o.service, title: o.title, subtitle: o.subtitle, amount: o.price, status: o.statusLabel, method: 'XPay Wallet', coins: 10 });
+        return;
+      }
       if (t.dataset.action === 'toggle-saldo') { state.hideSaldo = !state.hideSaldo; render(); return; }
       if (t.dataset.action === 'all-features') {
         openModal(`
@@ -2667,9 +2774,19 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
           status: 'Sukses'
         });
         apiTopUp(amt);
-        closeModal();
         showToast(`Top Up ${rp(amt)} via ${methodLabel} berhasil!`);
         render();
+        openReceiptModal({
+          id: 'TOP-' + Math.floor(10000 + Math.random() * 89999),
+          type: 'credit',
+          category: 'Top Up XPay',
+          title: `Saldo Masuk via ${methodLabel}`,
+          subtitle: `Virtual Account / Bank Transfer • ${state.user.name}`,
+          amount: amt,
+          status: 'Berhasil',
+          method: methodLabel,
+          coins: 0
+        });
         return;
       }
       if (t.dataset.action === 'refresh-sync') {
