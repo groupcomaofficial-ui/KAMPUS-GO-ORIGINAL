@@ -67,7 +67,11 @@ app.post('/api/wallet/topup', async (req, res) => {
 // 2. Pesanan (12 Fitur KampusGo)
 app.get('/api/orders', async (req, res) => {
   try {
-    const { rows } = await db.query('SELECT * FROM orders ORDER BY created_at DESC LIMIT 50');
+    const { rows } = await db.query(
+      `SELECT o.*, u.full_name AS customer_name, u.nim AS customer_nim
+       FROM orders o LEFT JOIN users u ON o.customer_id = u.id
+       ORDER BY o.created_at DESC LIMIT 100`
+    );
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -224,8 +228,9 @@ app.delete('/api/orders/:id', async (req, res) => {
 app.get('/api/admin/wallets', async (req, res) => {
   try {
     const { rows } = await db.query(
-      `SELECT w.user_id, w.balance, w.points, u.full_name, u.nim
-       FROM cpay_wallets w LEFT JOIN users u ON w.user_id = u.id`
+      `SELECT w.user_id, w.balance, w.points, w.updated_at, u.full_name, u.nim, u.university, u.phone
+       FROM cpay_wallets w LEFT JOIN users u ON w.user_id = u.id
+       ORDER BY w.updated_at DESC`
     );
     res.json(rows);
   } catch (err) {
@@ -238,6 +243,7 @@ app.post('/api/admin/wallet/adjust', async (req, res) => {
   if (!userId || !delta) return res.status(400).json({ error: 'Data tidak valid' });
   try {
     await db.query('BEGIN');
+    await ensureUserWallet(userId);
     const { rows } = await db.query(
       'UPDATE cpay_wallets SET balance = GREATEST(0, balance + $1), updated_at = NOW() WHERE user_id = $2 RETURNING *',
       [Number(delta), userId]
@@ -283,7 +289,7 @@ app.get('/api/admin/settings', async (req, res) => {
   try {
     await ensureSettingsTable();
     const { rows } = await db.query("SELECT value FROM app_settings WHERE key = 'global'");
-    res.json(rows[0]?.value || { promoText: 'Hai ! Sobat Xampus, Jelajahi kami yuk !', rideRatePerKm: 2500, carRatePerKm: 4500 });
+    res.json(rows[0]?.value || { promoText: 'Hai ! Sobat Xampus, Jelajahi kami yuk !', announcementText: 'Xampus Top Solusi • Promo Nebeng & Kantin Aktif!', rideRatePerKm: 2500, carRatePerKm: 4500, turnFee: 250 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
