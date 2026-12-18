@@ -562,8 +562,8 @@
       activeChatId: null,
 
       // Feature states
-      pickupCoords: [-6.3649, 106.8286],
-      dropoffCoords: [-6.3606, 106.8273],
+      pickupCoords: [-2.1316, 106.1169],
+      dropoffCoords: [-2.1173, 106.1121],
       mapClickTarget: 'dropoff', // 'pickup' | 'dropoff'
       mapStyle: 'street', // 'street' | 'satellite'
       geoResults: [],
@@ -573,7 +573,7 @@
       routeInfo: { km: 0.85, durationMin: 4, turns: 2, trafficLevel: 'Lancar', trafficPct: 0, coords: null, loading: false, source: 'estimasi' },
       qrScannerActive: false,
       rideFrom: 'Kost Melati • Jl. Sawo No. 12',
-      rideTo: 'Gerbang Utama Kampus UI',
+      rideTo: 'Transmart Pangkal Pinang',
       selectedRideDriver: 'd1',
 
       carRoute: 'Stasiun UI → Fakultas Ekonomi',
@@ -593,8 +593,8 @@
           label: 'Gedung Kuliah A',
           detail: '',
           courierNote: '',
-          lat: -6.36460,
-          lng: 106.82860
+          lat: -2.13160,
+          lng: 106.11690
         };
       })(),
       foodAddrResults: [],
@@ -1094,9 +1094,9 @@
       const f = calcRouteFare(ratePerKm, baseFee);
       const borderCls = accent === 'sky' ? 'border-sky-200' : (accent === 'violet' ? 'border-violet-200' : (accent === 'amber' ? 'border-amber-200' : 'border-emerald-200'));
       return `
-        <div class="bg-white rounded-2xl p-2.5 border ${borderCls} shadow-sm space-y-2">
+        <div class="bg-white rounded-2xl p-1.5 border ${borderCls} shadow-sm space-y-2 -mx-1">
           <div class="relative">
-            <div id="${mapId}" style="height: 215px;" class="w-full rounded-xl overflow-hidden z-0 bg-slate-100"></div>
+            <div id="${mapId}" style="height: 320px;" class="w-full rounded-xl overflow-hidden z-0 bg-slate-100"></div>
             <div class="absolute top-2 right-2 z-[400] flex bg-white/95 backdrop-blur-sm rounded-lg shadow border border-slate-200 p-0.5 gap-0.5">
               <button data-map-style="street" class="px-2 py-1 rounded text-[9px] font-bold ${state.mapStyle === 'street' ? 'bg-slate-900 text-white' : 'text-slate-600'}">Peta Jalan</button>
               <button data-map-style="satellite" class="px-2 py-1 rounded text-[9px] font-bold ${state.mapStyle === 'satellite' ? 'bg-slate-900 text-white' : 'text-slate-600'}">Satelit</button>
@@ -1734,9 +1734,9 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
     }
 
     function calcFoodDeliveryFee() {
-      // Base Kantin UI center (-6.3646, 106.8286)
-      const dLat = (state.foodAddress.lat - (-6.3646)) * 111;
-      const dLng = (state.foodAddress.lng - 106.8286) * 111 * Math.cos(-6.3646 * Math.PI / 180);
+      // Base Pangkal Pinang center (-2.1316, 106.1169)
+      const dLat = (state.foodAddress.lat - (-2.1316)) * 111;
+      const dLng = (state.foodAddress.lng - 106.1169) * 111 * Math.cos(-2.1316 * Math.PI / 180);
       const km = Math.sqrt(dLat * dLat + dLng * dLng);
       if (km < 0.8) return { km: Math.max(0.3, km), fee: 3000 };
       const fee = Math.min(25000, Math.round((3000 + km * 2000) / 500) * 500);
@@ -1750,8 +1750,8 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
       const el = document.getElementById('food-pin-map');
       if (!el || typeof L === 'undefined') return;
       if (_foodMap) { try { _foodMap.remove(); } catch (_) {} _foodMap = null; _foodMarker = null; }
-      const lat = Number(state.foodAddress.lat || -6.3646);
-      const lng = Number(state.foodAddress.lng || 106.8286);
+      const lat = Number(state.foodAddress.lat || -2.1316);
+      const lng = Number(state.foodAddress.lng || 106.1169);
       _foodMap = L.map(el, { zoomControl: true }).setView([lat, lng], 16);
       L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
         maxZoom: 20,
@@ -1812,7 +1812,7 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
           </div>
 
           <div class="relative rounded-2xl overflow-hidden border border-slate-200 shadow-inner">
-            <div id="food-pin-map" class="w-full h-44 bg-slate-100 z-10"></div>
+            <div id="food-pin-map" class="w-full h-64 bg-slate-100 z-10"></div>
             <span id="food-addr-coord-badge" class="absolute bottom-2 left-2 z-[500] bg-slate-900/80 text-white text-[10px] font-mono px-2 py-0.5 rounded-full backdrop-blur">${Number(a.lat).toFixed(5)}, ${Number(a.lng).toFixed(5)}</span>
           </div>
 
@@ -1824,7 +1824,7 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
               <p class="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Alamat Tersimpan</p>
               <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
                 ${saved.map(s => `
-                  <button type="button" data-pick-food-addr="${(s.label + ' — ' + s.addr).replace(/"/g, '&quot;')}|${s.lat || -6.3646}|${s.lng || 106.8286}" class="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
+                  <button type="button" data-pick-food-addr="${(s.label + ' — ' + s.addr).replace(/"/g, '&quot;')}|${s.lat || -2.1316}|${s.lng || 106.1169}" class="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
                     📌 ${s.label}
                   </button>
                 `).join('')}
@@ -2034,9 +2034,20 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
     }
 
     function renderJastip() {
+      const myFrom = (state.jastipFrom || '').toLowerCase();
+      const myTo = (state.jastipTo || '').toLowerCase();
+      const matchesRoute = (j) => {
+        if (!myFrom && !myTo) return false;
+        const txt = `${j.from || ''} ${j.to || ''} ${j.route || ''}`.toLowerCase();
+        const hitFrom = myFrom && myFrom.split(/[ ,]+/).some(w => w.length >= 3 && txt.includes(w));
+        const hitTo = myTo && myTo.split(/[ ,]+/).some(w => w.length >= 3 && txt.includes(w));
+        return hitFrom || hitTo;
+      };
+      const sortedFeed = [...state.jastipFeed].sort((a, b) => (matchesRoute(b) ? 1 : 0) - (matchesRoute(a) ? 1 : 0));
+
       return `
-        ${featureHeader('Jastip / Nitip', 'Jasa Titip Antar Mahasiswa')}
-        <div class="p-4 space-y-4">
+        ${featureHeader('Jastip / Nitip', 'Jasa Titip Searah • Pangkal Pinang')}
+        <div class="p-3.5 space-y-3.5">
           <div class="grid grid-cols-2 bg-slate-200/70 p-1 rounded-xl">
             <button data-jastip-tab="titip" class="py-2 rounded-lg text-xs font-bold ${state.jastipTab === 'titip' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'}">Titip Barang</button>
             <button data-jastip-tab="buka" class="py-2 rounded-lg text-xs font-bold ${state.jastipTab === 'buka' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'}">Buka Jastip</button>
@@ -2044,19 +2055,19 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
 
           ${state.jastipTab === 'titip' ? `
             ${renderRouteMapCard('leaflet-jastip-map', 'violet', 2000, 2000)}
-            <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3 shadow-sm">
               <div>
-                <label class="text-[11px] font-semibold text-slate-500">Mau Titip Apa?</label>
-                <input id="jastip-item" type="text" value="Fotokopi Modul & Map Kertas" class="w-full mt-1 text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+                <label class="text-[11px] font-bold text-slate-600">Mau Titip Apa?</label>
+                <input id="jastip-item" type="text" value="Kopi & Roti Bakar / Dokumen" class="w-full mt-1 text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <div>
-                  <label class="text-[11px] font-semibold text-slate-500">Lokasi Beli</label>
-                  <input id="jastip-buy" type="text" value="Koperasi Mahasiswa" class="w-full mt-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+                  <label class="text-[11px] font-bold text-slate-600">Lokasi Beli / Sekarang</label>
+                  <input id="jastip-buy" type="text" value="${state.jastipFrom || 'Transmart Pangkal Pinang'}" class="w-full mt-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
                 </div>
                 <div>
-                  <label class="text-[11px] font-semibold text-slate-500">Antar ke</label>
-                  <input id="jastip-drop" type="text" value="Perpustakaan Pusat" class="w-full mt-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+                  <label class="text-[11px] font-bold text-slate-600">Antar ke Tujuan</label>
+                  <input id="jastip-drop" type="text" value="${state.jastipTo || 'Alun-Alun Taman Merdeka'}" class="w-full mt-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
                 </div>
               </div>
               <div>
@@ -2066,28 +2077,69 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
                 </div>
                 <input id="jastip-tip-range" type="range" min="10000" max="100000" step="5000" value="${state.jastipTip}" class="w-full accent-emerald-600" />
               </div>
-              <button data-order-jastip="1" class="w-full py-3 rounded-xl bg-emerald-600 text-white text-sm font-bold">Buat Pesanan Nitip</button>
-            </div>
-
-            <div class="space-y-2">
-              <p class="text-xs font-bold text-slate-700">Jastip Mahasiswa yang Sedang Jalan</p>
-              ${state.jastipFeed.map(j => `
-                <div class="bg-white rounded-2xl p-3.5 border border-slate-200 flex items-center justify-between gap-2">
-                  <div>
-                    <p class="text-xs font-bold text-slate-900">${j.helper} <span class="text-emerald-600">• ${j.eta}</span></p>
-                    <p class="text-[11px] text-slate-500">${j.route}</p>
-                  </div>
-                  <button data-quick-jastip="${j.helper}|${j.route}|${j.fee}" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">Nitip ${rp(j.fee)}</button>
-                </div>
-              `).join('')}
+              <button data-order-jastip="1" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow">Buat Pesanan Nitip</button>
             </div>
           ` : `
-            <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
-              <p class="text-xs text-slate-600">Lagi jalan ke minimarket atau kantin? Buka jastip untuk teman sekelas dan dapatkan uang saku tambahan!</p>
-              <input id="jastip-route" type="text" value="Kantin Teknik → Perpustakaan Pusat" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
-              <button data-action="open-jastip" class="w-full py-3 rounded-xl bg-emerald-600 text-white text-sm font-bold">Posting Buka Jastip Sekarang</button>
+            ${renderRouteMapCard('leaflet-jastip-map', 'emerald', 2000, 2000)}
+            <div class="bg-white rounded-2xl p-4 border border-emerald-200 space-y-3 shadow-sm">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Buka Jastip Rute Searah</h3>
+                <p class="text-[11px] text-slate-500 mt-0.5">Isi lokasi sekarang &amp; tujuanmu agar pelanggan searah dapat melihat posisimu di peta.</p>
+              </div>
+              <div class="space-y-2.5">
+                <div>
+                  <label class="text-[11px] font-bold text-emerald-700">📍 Lokasi Sekarang (Titik Awal)</label>
+                  <input id="jastip-open-from" type="text" value="${state.jastipFrom || ''}" placeholder="Contoh: Pasar Pembangunan Pangkal Pinang" class="w-full mt-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-rose-700">🏁 Tujuan (Arah Perjalanan)</label>
+                  <input id="jastip-open-to" type="text" value="${state.jastipTo || ''}" placeholder="Contoh: Bandara Depati Amir / Kampus UBB" class="w-full mt-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="text-[11px] font-bold text-slate-600">Tarif Jastip (Rp)</label>
+                    <input id="jastip-open-fee" type="number" min="10000" max="100000" step="1000" value="${state.jastipTip || 10000}" class="w-full mt-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold" />
+                  </div>
+                  <div>
+                    <label class="text-[11px] font-bold text-slate-600">Waktu Berangkat</label>
+                    <input id="jastip-open-eta" type="text" value="10 mnt lagi" placeholder="Contoh: 15 mnt lagi" class="w-full mt-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2" />
+                  </div>
+                </div>
+              </div>
+              <button data-action="open-jastip" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow">Posting Lokasi &amp; Buka Jastip</button>
             </div>
           `}
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-extrabold text-slate-800">Mitra &amp; Driver Jastip Searah (${sortedFeed.length})</p>
+              <span class="text-[10px] font-semibold text-emerald-700">Live Rute</span>
+            </div>
+            ${sortedFeed.map(j => {
+              const isMatch = matchesRoute(j);
+              return `
+                <div class="bg-white rounded-2xl p-3.5 border ${isMatch ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200'} shadow-sm space-y-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <p class="text-xs font-extrabold text-slate-900">${j.helper}</p>
+                        <span class="text-[10px] font-bold text-emerald-700">• ${j.eta}</span>
+                        ${isMatch ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-bold">Searah ✓</span>` : ''}
+                      </div>
+                      <p class="text-[11px] text-slate-600 mt-0.5">📍 ${j.from || j.route.split('→')[0]?.trim() || '-'}</p>
+                      <p class="text-[11px] text-slate-600">🏁 ${j.to || j.route.split('→')[1]?.trim() || '-'}</p>
+                    </div>
+                    <button data-quick-jastip="${j.helper}|${j.route}|${j.fee}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">Nitip ${rp(j.fee)}</button>
+                  </div>
+                  ${j.fromLat && j.toLat ? `
+                    <button data-view-jastip-route="${j.fromLat}|${j.fromLng}|${j.toLat}|${j.toLng}|${(j.from || '').replace(/"/g, '&quot;')}|${(j.to || '').replace(/"/g, '&quot;')}" class="w-full py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-[10px] font-bold">
+                      Lihat Rute Driver di Peta
+                    </button>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
         </div>
       `;
     }
@@ -3549,10 +3601,41 @@ ${renderRouteMapCard('leaflet-car-map', 'sky', state.appSettings.carRatePerKm ||
         return;
       }
       if (t.dataset.action === 'open-jastip') {
-        const route = document.getElementById('jastip-route')?.value || 'Kantin → Perpus';
-        state.jastipFeed.unshift({ id: 'jf' + Date.now(), helper: 'Andi Wijaya (Anda)', route, fee: 4000, eta: 'Aktif sekarang' });
+        const from = document.getElementById('jastip-open-from')?.value.trim() || state.rideFrom || 'Alun-Alun Taman Merdeka';
+        const to = document.getElementById('jastip-open-to')?.value.trim() || state.rideTo || 'Transmart Pangkal Pinang';
+        const fee = Math.max(10000, Math.min(100000, Number(document.getElementById('jastip-open-fee')?.value || 10000)));
+        const eta = document.getElementById('jastip-open-eta')?.value.trim() || '10 mnt lagi';
+        state.jastipFrom = from;
+        state.jastipTo = to;
+        const entry = {
+          id: 'jf-' + Date.now(),
+          helper: `${state.user.name} (Kamu)`,
+          from,
+          to,
+          route: `${from} → ${to}`,
+          fee,
+          eta,
+          fromLat: state.pickupCoords[0],
+          fromLng: state.pickupCoords[1],
+          toLat: state.dropoffCoords[0],
+          toLng: state.dropoffCoords[1]
+        };
+        state.jastipFeed.unshift(entry);
+        try { localStorage.setItem('xampus_jastip_feed', JSON.stringify(state.jastipFeed)); } catch (_) {}
+        try { if (_adminSyncBc) _adminSyncBc.postMessage({ type: 'jastip', payload: entry }); } catch (_) {}
         state.jastipTab = 'titip';
-        showToast('Rute Buka Jastip Anda berhasil diposting!');
+        showToast('Rute Jastip dibuka! Pelanggan searah kini dapat melihat lokasimu.');
+        render();
+        return;
+      }
+      if (t.dataset.viewJastipRoute) {
+        const [fLa, fLn, tLa, tLn, fNm, tNm] = t.dataset.viewJastipRoute.split('|');
+        state.pickupCoords = [Number(fLa), Number(fLn)];
+        state.dropoffCoords = [Number(tLa), Number(tLn)];
+        state.jastipFrom = fNm;
+        state.jastipTo = tNm;
+        if (typeof fetchOsrmRoute === 'function') fetchOsrmRoute();
+        showToast(`Menampilkan rute: ${fNm} → ${tNm}`);
         render();
         return;
       }
